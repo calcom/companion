@@ -47,11 +47,17 @@ Test, build and upload to Internal testing in one run:
 gh workflow run autosana.yml --ref main -f platforms=android -f publish=true
 ```
 
-Fallback if the publish job can't run, from `apps/mobile` on a clean,
-up-to-date `main`, after an Autosana run without **publish** has passed:
+Fallback if the publish job can't run. First run the tests without
+**publish**:
 
 ```sh
 gh workflow run autosana.yml --ref main -f platforms=android
+```
+
+Wait for that run to pass. Then, from `apps/mobile` on a clean, up-to-date
+`main`:
+
+```sh
 npx eas-cli@latest build --platform android --profile production
 npx eas-cli@latest submit --platform android --latest
 ```
