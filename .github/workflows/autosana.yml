@@ -58,14 +58,8 @@ jobs:
             failed=1
           fi
 
-          has_regression=0
-          IFS=',' read -ra labels <<< "$LABELS"
-          for label in "${labels[@]}"; do
-            label="${label#"${label%%[![:space:]]*}"}"
-            label="${label%"${label##*[![:space:]]}"}"
-            [[ "$label" == "regression" ]] && has_regression=1
-          done
-          if [[ "$has_regression" -ne 1 ]]; then
+          # One label per line, trimmed; spaces inside a label still count.
+          if ! tr ',' '\n' <<< "$LABELS" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g' | grep -x regression > /dev/null; then
             echo "::error::Publish needs the full regression tests, but the labels are \"$LABELS\". Add regression to the labels, or untick publish."
             failed=1
           fi
