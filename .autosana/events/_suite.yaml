@@ -9,7 +9,7 @@ teardown_hooks: [cleanup-test-data]
 variables:
   # cleanup-test-data removes only items whose name starts with this.
   TEST_PREFIX: autosana-events-
-labels: [regression]
+labels: [events, regression]
 flows:
   - events/list-and-card-menus
   - events/editor-sections-selects-and-save

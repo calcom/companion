@@ -9,7 +9,7 @@ teardown_hooks: [cleanup-test-data]
 variables:
   # cleanup-test-data removes only items whose name starts with this.
   TEST_PREFIX: autosana-app-
-labels: [regression]
+labels: [app, regression]
 flows:
   - app/launch-and-appearance
   - app/restart-stays-signed-in

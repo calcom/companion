@@ -9,7 +9,7 @@ teardown_hooks: [cleanup-test-data]
 variables:
   # cleanup-test-data removes only items whose name starts with this.
   TEST_PREFIX: autosana-bookings-
-labels: [regression]
+labels: [bookings, regression]
 flows:
   - bookings/list-search-and-filters
   - bookings/row-menus

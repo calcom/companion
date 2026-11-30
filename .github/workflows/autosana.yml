@@ -12,7 +12,9 @@ on:
         options: [both, ios, android]
         default: both
       labels:
-        description: Autosana labels to run after the upload (comma-separated)
+        description: >-
+          Autosana labels to run after the upload (comma-separated): regression
+          for everything, or smoke, bookings, links, availability, events or app
         type: string
         default: regression
 

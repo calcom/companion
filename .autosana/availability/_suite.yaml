@@ -10,7 +10,7 @@ variables:
   # cleanup-test-data removes only items whose name starts with this, and
   # makes the account's own schedule the default again.
   TEST_PREFIX: autosana-availability-
-labels: [regression]
+labels: [availability, regression]
 flows:
   - availability/list-header
   - availability/create-schedule
