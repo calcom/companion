@@ -93,10 +93,13 @@ link = call(
     },
 )["data"]
 
-# Three days ahead at 18:00 UTC is morning in US Pacific time, the
-# simulators' zone, and clear of the Bookings suite's times.
+# Three days ahead at 20:00 UTC is midday in US Pacific time, the simulators'
+# zone. The Bookings suite books 17:00 to 19:15 UTC, two and three days ahead,
+# and its reschedule flow moves a booking to 18:00 UTC three days ahead, so
+# this time and the hour later that the date-and-time-pickers flow moves it to
+# never share a slot with them, even after a failed cleanup.
 start = (datetime.now(timezone.utc) + timedelta(days=3)).replace(
-    hour=18, minute=0, second=0, microsecond=0
+    hour=20, minute=0, second=0, microsecond=0
 )
 booking = call(
     "POST",
