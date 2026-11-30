@@ -16,7 +16,9 @@ on:
         options: [both, ios, android]
         default: both
       labels:
-        description: Autosana labels to run after the upload (comma-separated)
+        description: >-
+          Autosana labels to run after the upload (comma-separated): regression
+          for everything, or smoke, bookings, links, availability, events or app
         type: string
         default: regression
       publish:
@@ -148,7 +150,11 @@ jobs:
     # but not when the preflight check stopped the run.
     if: ${{ !cancelled() && needs.preflight.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # The regression suites take about 2 hours 15 minutes per platform on
+    # Autosana's single cloud device, and the action has no wait limit of its own.
+    # A timeout doesn't stop the run on Autosana: cancel it there before you run
+    # the workflow again, or the two runs share the test data.
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       # Both platforms' suites use the same test account and the same

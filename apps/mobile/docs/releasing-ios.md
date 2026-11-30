@@ -152,9 +152,20 @@ You need all of these before your first release.
      and uploads it to App Store Connect. Only the platforms tested in this run
      are published. Nothing goes to Apple's review.
 
-   The whole run takes about an hour. If a test fails, nothing is published:
-   fix the bug on a branch, merge it, and run the workflow again on the new
-   commit.
+   After the simulator build, the tests take about 2 hours 15 minutes per
+   platform. With `both`, the platforms are tested one after the other, so
+   allow about 5 hours in all. With **publish** ticked, add the production
+   build and upload (about 20–40 minutes).
+
+   If a test fails, nothing is published: fix the bug on a branch, merge it,
+   and run the workflow again on the new commit.
+
+   A suite shows as passed when all its flows pass, even if its cleanup
+   failed afterwards. In each suite's run on Autosana, check that the
+   `cleanup-test-data` teardown didn't print "Cleanup could not remove or
+   restore everything". If it did, run that suite again right away with its
+   label, for example `-f labels=bookings`: its setup removes what the
+   failed cleanup left.
 
    Cancelling the GitHub run doesn't stop a production build that has
    already started on EAS: it still finishes and uploads. To stop it, also
@@ -166,7 +177,7 @@ You need all of these before your first release.
    - it was started on `main`, since publish never runs from another branch
      or tag;
    - **Labels** include `regression` (the default), so it never publishes
-     after only the smoke tests;
+     after only some of the suites, such as `smoke`;
    - the version in `app.json` is higher than the one live on the App Store.
 2. **Check the publish job's summary.** Open the run on GitHub and scroll to
    **Publish ios** in the summary. It links to the EAS build and the upload,

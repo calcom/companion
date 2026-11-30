@@ -153,9 +153,20 @@ If `eas submit` fails too, upload the `.aab` in Play Console by hand
      and uploads the `.aab` to the **Internal testing** track. Only the
      platforms tested in this run are published. Nothing goes to Production.
 
-   The whole run takes about an hour. If a test fails, nothing is published:
-   fix the bug on a branch, merge it, and run the workflow again on the new
-   commit.
+   After the simulator build, the tests take about 2 hours 15 minutes per
+   platform. With `both`, the platforms are tested one after the other, so
+   allow about 5 hours in all. With **publish** ticked, add the production
+   build and upload (about 20–30 minutes).
+
+   If a test fails, nothing is published: fix the bug on a branch, merge it,
+   and run the workflow again on the new commit.
+
+   A suite shows as passed when all its flows pass, even if its cleanup
+   failed afterwards. In each suite's run on Autosana, check that the
+   `cleanup-test-data` teardown didn't print "Cleanup could not remove or
+   restore everything". If it did, run that suite again right away with its
+   label, for example `-f labels=bookings`: its setup removes what the
+   failed cleanup left.
 
    Cancelling the GitHub run doesn't stop a production build that has
    already started on EAS: it still finishes and uploads. To stop it, also
@@ -164,9 +175,9 @@ If `eas submit` fails too, upload the `.aab` in Play Console by hand
 
    With **publish** ticked, the run first checks, in seconds, that it was
    started on `main` and that **Labels** include `regression` (the default),
-   so it never publishes after only the smoke tests. If either check fails,
-   it stops before any build or test. When iOS is in the run too, it also
-   checks the iOS version (see the iOS guide).
+   so it never publishes after only some of the suites, such as `smoke`. If
+   either check fails, it stops before any build or test. When iOS is in the
+   run too, it also checks the iOS version (see the iOS guide).
 
    To ship an earlier commit (for example the commit iOS shipped), push a tag
    at it and run the workflow on that tag **without** publish, because publish
