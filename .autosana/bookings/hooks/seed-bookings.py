@@ -156,8 +156,10 @@ book(meeting, "Autosana Reschedule", day + timedelta(minutes=60))
 book(at_address, "Autosana Cancel", day + timedelta(minutes=90))
 book(recurring, "Autosana Recurring", day + timedelta(days=1, minutes=120), recurrenceCount=3)
 
-# If something else is booked when this one should start, try a little later.
-soon = now.replace(microsecond=0)
+# Counted from now, not from the top: the requests above can take a while, and
+# a start in the past gets a 400. If something else is booked when this one
+# should start, try a little later.
+soon = datetime.now(timezone.utc).replace(microsecond=0)
 for delay in (75, 435, 795):
     try:
         book(started, "Autosana Started", soon + timedelta(seconds=delay), conflict_ok=True)
