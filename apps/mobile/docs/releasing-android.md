@@ -129,9 +129,20 @@ the upload instead once a Play admin has set it up; see
    gh workflow run autosana.yml --ref main -f platforms=android
    ```
 
+   After the build, the tests take about 2 hours 15 minutes per platform.
+   With `both`, the platforms are tested one after the other, so allow about
+   5 hours in all.
+
    The job log links to each test's run on Autosana, with a recording. If a
    test fails, fix the bug on a branch, merge it, and run the workflow again
    on the new commit. Don't build a release from a commit that hasn't passed.
+
+   A suite shows as passed when all its flows pass, even if its cleanup
+   failed afterwards. In each suite's run on Autosana, check that the
+   `cleanup-test-data` teardown didn't print "Cleanup could not remove or
+   restore everything". If it did, run that suite again right away with its
+   label, for example `-f labels=bookings`: its setup removes what the
+   failed cleanup left.
    The workflow runs on a branch or tag, so to test an earlier commit, push a
    tag at it and pick that tag instead of `main`.
 2. **Start from a clean, up-to-date `main`:**
