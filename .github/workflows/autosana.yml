@@ -247,7 +247,10 @@ jobs:
 
           build_id=$(jq -r '.[0].id // empty' "$RUNNER_TEMP/publish.json" 2>/dev/null || true)
           if [[ -z "$build_id" ]]; then
-            msg="No EAS build was started. See the log of the step that failed."
+            # Also the case when the run was cancelled or timed out: eas-cli
+            # prints its JSON only at the end, and stopping it doesn't stop
+            # the build or the upload on EAS.
+            msg="No result from EAS. See the log of the build step. If it had started an EAS build, that build keeps running on EAS and uploads to $store when it finishes: check $builds_url"
             echo "$msg" >> "$summary"
             echo "::error::$msg"
             exit 0

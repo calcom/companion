@@ -150,6 +150,11 @@ You need all of these before your first release.
    fix the bug on a branch, merge it, and run the workflow again on the new
    commit.
 
+   Cancelling the GitHub run doesn't stop a production build that has
+   already started on EAS: it still finishes and uploads. To stop it, also
+   cancel the build on
+   [expo.dev → Builds](https://expo.dev/accounts/calcoms-organization/projects/calcom-companion/builds).
+
    With **publish** ticked, the run first checks three things, in seconds,
    and stops before any build or test if one fails:
    - it was started on `main`, since publish never runs from another branch
