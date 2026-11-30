@@ -224,56 +224,77 @@ jobs:
           eas build --platform "$PLATFORM" --profile production --auto-submit \
             --non-interactive --wait --json > "$RUNNER_TEMP/publish.json"
 
+      # `eas build --json` prints the build from its GraphQL cache, as read
+      # right after the upload was set up, so its states stay at IN_QUEUE /
+      # AWAITING_BUILD even when both finished. Only the IDs come from it; the
+      # final states are read again by build:view and submit:view, which run
+      # as new processes.
       - name: Write the job summary
         if: ${{ always() }}
         shell: bash
+        working-directory: apps/mobile
         run: |
           set -euo pipefail
-          version=$(jq -r .expo.version apps/mobile/app.json)
-          json="$RUNNER_TEMP/publish.json"
+          summary="$GITHUB_STEP_SUMMARY"
+          builds_url="https://expo.dev/accounts/$(jq -r .expo.owner app.json)/projects/$(jq -r .expo.slug app.json)/builds"
           if [[ "$PLATFORM" == "ios" ]]; then
             store="TestFlight"
-            hint="If version $version is already released or approved on the App Store, Apple refuses new builds for it: bump expo.version in apps/mobile/app.json in a PR, merge it and run the workflow again."
           else
             store="Internal testing"
-            hint="Google Play doesn't check the version name, only the version code, which EAS raises on every build. See releasing-android.md, Troubleshooting."
           fi
 
-          {
-            echo "## Publish $PLATFORM"
-            echo
-          } >> "$GITHUB_STEP_SUMMARY"
+          printf '## Publish %s\n\n' "$PLATFORM" >> "$summary"
 
-          if [[ ! -s "$json" ]] || ! jq -e 'length > 0' "$json" > /dev/null 2>&1; then
-            echo "No EAS build was started. See the log of the step that failed." >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::No EAS build was started. See the log of the step that failed."
+          build_id=$(jq -r '.[0].id // empty' "$RUNNER_TEMP/publish.json" 2>/dev/null || true)
+          if [[ -z "$build_id" ]]; then
+            msg="No EAS build was started. See the log of the step that failed."
+            echo "$msg" >> "$summary"
+            echo "::error::$msg"
             exit 0
           fi
+          submission_id=$(jq -r '.[0].submissions[0].id // empty' "$RUNNER_TEMP/publish.json")
 
-          jq -r --arg store "$store" 'def cell: tostring | gsub("[\\r\\n]+"; " ") | gsub("[|]"; "\\|");
-            .[0] as $b
+          if ! eas build:view "$build_id" --json > "$RUNNER_TEMP/build.json"; then
+            msg="Couldn't read the final state of build $build_id: check $builds_url/$build_id"
+            echo "$msg" >> "$summary"
+            echo "::error::$msg"
+            exit 0
+          fi
+          echo '{}' > "$RUNNER_TEMP/submission.json"
+          if [[ -n "$submission_id" ]]; then
+            eas submit:view "$submission_id" --json > "$RUNNER_TEMP/submission.json" \
+              || echo '{"status":"UNKNOWN","error":{"message":"Could not read the upload state."}}' > "$RUNNER_TEMP/submission.json"
+          fi
+
+          jq -r -n --arg store "$store" --arg sid "$submission_id" \
+            --slurpfile b "$RUNNER_TEMP/build.json" --slurpfile s "$RUNNER_TEMP/submission.json" '
+            def cell: tostring | gsub("[\\r\\n]+"; " ") | gsub("[|]"; "\\|");
+            $b[0] as $b | $s[0] as $s
             | "https://expo.dev/accounts/\($b.app.ownerAccount.name)/projects/\($b.app.slug)" as $p
             | "| | |",
               "|---|---|",
               "| Build | [\($b.id)](\($p)/builds/\($b.id)): \($b.status) |",
               "| Version | \($b.appVersion) (\($b.appBuildVersion)) |",
               "| Commit | \($b.gitCommitHash) |",
-              (($b.submissions // [])[] | "| Upload to \($store) | [\(.id)](\($p)/submissions/\(.id)): \(.status) |"),
+              (if $sid != "" then "| Upload to \($store) | [\($sid)](\($p)/submissions/\($sid)): \($s.status) |" else empty end),
               (if $b.error then "| Build error | \($b.error.message | cell) |" else empty end),
-              (($b.submissions // [])[] | select(.error) | "| Upload error | \(.error.message | cell) |")
-            ' "$json" >> "$GITHUB_STEP_SUMMARY"
+              (if $s.error then "| Upload error | \($s.error.message | cell) |" else empty end)
+            ' >> "$summary"
 
-          build_status=$(jq -r '.[0].status' "$json")
-          submit_status=$(jq -r '.[0].submissions[0].status // "NONE"' "$json")
+          version=$(jq -r .appVersion "$RUNNER_TEMP/build.json")
+          build_status=$(jq -r .status "$RUNNER_TEMP/build.json")
+          submit_status=$(jq -r '.status // "NONE"' "$RUNNER_TEMP/submission.json")
+          if [[ "$PLATFORM" == "ios" ]]; then
+            hint="If version $version is already released or approved on the App Store, Apple refuses new builds for it: bump expo.version in apps/mobile/app.json in a PR, merge it and run the workflow again."
+          else
+            hint="Google Play doesn't check the version name, only the version code, which EAS raises on every build. See releasing-android.md, Troubleshooting."
+          fi
+
           if [[ "$build_status" != "FINISHED" ]]; then
             echo "::error::The EAS production build ended with status $build_status. Open the build link in the job summary for its logs."
           elif [[ "$submit_status" != "FINISHED" ]]; then
-            echo >> "$GITHUB_STEP_SUMMARY"
-            echo "$hint" >> "$GITHUB_STEP_SUMMARY"
+            printf '\n%s\n' "$hint" >> "$summary"
             echo "::error::The upload to $store ended with status $submit_status. $hint"
           else
-            {
-              echo
-              echo "Uploaded to $store. The rest of the release is manual: see apps/mobile/docs/releasing-$PLATFORM.md."
-            } >> "$GITHUB_STEP_SUMMARY"
+            printf '\nUploaded to %s. The rest of the release is manual: see apps/mobile/docs/releasing-%s.md.\n' "$store" "$PLATFORM" >> "$summary"
           fi
