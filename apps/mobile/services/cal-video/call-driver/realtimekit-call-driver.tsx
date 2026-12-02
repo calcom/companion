@@ -29,6 +29,7 @@ import { z } from "zod";
 import { safeLogWarn } from "@/utils/safeLogger";
 import { appendCaption } from "../captions";
 import { appendChatMessage, outgoingChatText } from "../chat-message";
+import { createSpeakerFollower, SPEAKER_SAMPLE_INTERVAL_MS } from "../follow-speaker";
 import { canPublishScreen } from "../screen-share-support";
 import type {
   CallDriver,
@@ -252,6 +253,9 @@ export class RealtimeKitCallDriver implements CallDriver {
       dominantSpeakerId: ids.has(this.state.dominantSpeakerId ?? "")
         ? this.state.dominantSpeakerId
         : null,
+      followedSpeakerId: ids.has(this.state.followedSpeakerId ?? "")
+        ? this.state.followedSpeakerId
+        : null,
     });
   };
 
@@ -288,6 +292,21 @@ export class RealtimeKitCallDriver implements CallDriver {
     meeting.self.on("roomJoined", this.onRoomJoined);
     meeting.meta.on("socketConnectionUpdate", this.onSocketState);
     meeting.participants.on("activeSpeaker", this.onActiveSpeaker);
+    const followSpeaker = createSpeakerFollower();
+    const speakerTimer = setInterval(() => {
+      const { followedSpeakerId, participants, status } = this.state;
+      // activeSpeaker is only emitted when the nomination changes, not when the ranking empties.
+      const activeId = meeting.participants.selectedPeers.activeSpeakerPeers[0];
+      const speaker =
+        status === "joined" &&
+        participants.find((p) => p.id === activeId && !p.isLocal && p.hasAudio);
+      const nextId = followSpeaker(
+        speaker ? speaker.id : null,
+        followedSpeakerId,
+        performance.now()
+      );
+      if (nextId !== followedSpeakerId) this.set({ followedSpeakerId: nextId });
+    }, SPEAKER_SAMPLE_INTERVAL_MS);
     meeting.chat.on("chatUpdate", this.onChatUpdate);
     meeting.recording.on("recordingUpdate", this.onRecordingUpdate);
     meeting.ai.on("transcript", this.onTranscript);
@@ -297,6 +316,7 @@ export class RealtimeKitCallDriver implements CallDriver {
       () => meeting.self.off("roomJoined", this.onRoomJoined),
       () => meeting.meta.off("socketConnectionUpdate", this.onSocketState),
       () => meeting.participants.off("activeSpeaker", this.onActiveSpeaker),
+      () => clearInterval(speakerTimer),
       () => meeting.chat.off("chatUpdate", this.onChatUpdate),
       () => meeting.recording.off("recordingUpdate", this.onRecordingUpdate)
     );
@@ -326,6 +346,7 @@ export class RealtimeKitCallDriver implements CallDriver {
       status,
       participants: [],
       dominantSpeakerId: null,
+      followedSpeakerId: null,
       error:
         status === "error"
           ? {
@@ -493,6 +514,7 @@ export class RealtimeKitCallDriver implements CallDriver {
       this.set({
         status: "error",
         participants: [],
+        followedSpeakerId: null,
         error: {
           code: "join-failed",
           message: error instanceof Error ? error.message : "Could not join the call.",
@@ -507,7 +529,12 @@ export class RealtimeKitCallDriver implements CallDriver {
     if (this.leaving) return this.leaving;
     const meeting = this.meeting;
     this.leaving = (async () => {
-      this.set({ status: "left", participants: [], dominantSpeakerId: null });
+      this.set({
+        status: "left",
+        participants: [],
+        dominantSpeakerId: null,
+        followedSpeakerId: null,
+      });
       this.unbindEvents();
       this.meeting = null;
       if (!meeting) return;
