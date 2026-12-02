@@ -36,7 +36,7 @@ export function resolveStage(input: {
   participants: readonly CallParticipant[];
   /** The pins for everyone first, then your own, in the order they were made. */
   pinnedIds: readonly string[];
-  /** Whoever the SFU nominates, or `null`. */
+  /** The confirmed speaker to stage, or `null`. */
   dominantSpeakerId: string | null;
   /** Who held the speaker stage last time, so a pause does not swap the stage every second. */
   previousSpeakerId?: string | null;
