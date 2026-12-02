@@ -6,6 +6,7 @@
  *
  * Point the app at it with EXPO_PUBLIC_CAL_APP_URL / EXPO_PUBLIC_CAL_API_URL (see README.md).
  */
+import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
 import { createHandler } from "./handlers.ts";
 import { MOCK_CLIENT_ID, MOCK_REDIRECT_URIS } from "./seed.ts";
@@ -23,15 +24,26 @@ const host = flag("host") ?? process.env.MOCK_CAL_HOST ?? "127.0.0.1";
 const origin = `http://${host === "0.0.0.0" ? "localhost" : host}:${port}`;
 const now = flag("now");
 const ttl = flag("access-token-ttl");
+const publicUrl = process.env.MOCK_CAL_PUBLIC_URL ?? origin;
+const reference = now ? Date.parse(now) : Date.now();
+if (!Number.isFinite(reference)) throw new Error("--now must be a valid date");
+const startedAt = Date.now();
+const operatorKey = process.env.MOCK_CAL_OPERATOR_KEY || randomBytes(24).toString("hex");
+const loopback = ["127.0.0.1", "::1", "localhost"].includes(host);
+const networkKey = loopback ? undefined : process.env.MOCK_CAL_NETWORK_KEY || randomBytes(24).toString("hex");
+if (networkKey && networkKey === operatorKey) throw new Error("Network and operator keys must be distinct");
 
 const store = new MockStore({
-  appUrl: process.env.MOCK_CAL_PUBLIC_URL ?? origin,
+  appUrl: publicUrl,
+  clock: () => reference + (Date.now() - startedAt),
   timeZone: flag("time-zone"),
   now: now ? new Date(now) : undefined,
   accessTokenTtlSeconds: ttl ? Number(ttl) : undefined,
 });
 const handle = createHandler(store, {
   requireConsent: flag("consent") === "true",
+  operatorKey,
+  networkKey,
   log: (line) => console.log(line),
 });
 
@@ -56,13 +68,28 @@ async function toRequest(incoming: IncomingMessage): Promise<Request> {
 
 const server = createServer(async (incoming, outgoing) => {
   const started = Date.now();
-  const response = await handle(await toRequest(incoming));
-  const body = Buffer.from(await response.arrayBuffer());
-  outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
-  outgoing.end(body);
-  console.log(
-    `${incoming.method} ${incoming.url} -> ${response.status} (${Date.now() - started}ms)`
-  );
+  const generation = store.generation;
+  try {
+    const request = await toRequest(incoming);
+    if (incoming.aborted || outgoing.destroyed || !outgoing.writable) return;
+    const response = await handle(request, generation);
+    const body = Buffer.from(await response.arrayBuffer());
+    if (outgoing.destroyed || !outgoing.writable) return;
+    outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
+    outgoing.end(body);
+    console.log(
+      `${incoming.method} ${incoming.url} -> ${response.status} (${Date.now() - started}ms)`
+    );
+  } catch (error) {
+    console.error("Mock request failed:", error);
+    if (outgoing.destroyed || !outgoing.writable) return;
+    if (outgoing.headersSent) {
+      outgoing.destroy();
+      return;
+    }
+    outgoing.writeHead(400, { "Content-Type": "application/json" });
+    outgoing.end(JSON.stringify({ status: "error", error: { message: "Unable to read request" } }));
+  }
 });
 
 server.listen(port, host, () => {
@@ -71,10 +98,12 @@ server.listen(port, host, () => {
   ${store.data.bookings.length} bookings, ${store.data.eventTypes.length} links, ${store.data.schedules.length} schedules, ${store.data.calEvents.length} Cal Events
 
 Put these in apps/mobile/.env.local, then rebuild or restart Metro:
-  EXPO_PUBLIC_CAL_APP_URL=${origin}
-  EXPO_PUBLIC_CAL_API_URL=${origin}
+  EXPO_PUBLIC_CAL_APP_URL=${publicUrl}
+  EXPO_PUBLIC_CAL_API_URL=${publicUrl}
   EXPO_PUBLIC_CALCOM_OAUTH_CLIENT_ID=${MOCK_CLIENT_ID}
   EXPO_PUBLIC_CALCOM_OAUTH_REDIRECT_URI=${MOCK_REDIRECT_URIS[0]}
 
-Mock endpoints: GET /__mock/state, POST /__mock/reset, POST /__mock/expire-tokens, GET /__mock/seed`);
+Mock endpoints: GET /__mock/state, POST /__mock/reset, POST /__mock/expire-tokens, GET /__mock/seed
+  Operator header for state, reset, expire-tokens and seed: X-Mock-Operator-Key: ${operatorKey}
+  ${networkKey ? `Network sign-in key: ${networkKey}` : "Network sign-in: loopback only"}`);
 });

@@ -497,6 +497,242 @@ describe("mock Cal.com API v2", () => {
   });
 });
 
+
+describe("mock server review regressions", () => {
+  it("does not partially mutate a booking when guests or absence updates are invalid", async () => {
+    const { call, store } = setup();
+    const { access_token: token } = await signIn(call);
+    const booking = store.data.bookings[0];
+    const original = JSON.stringify(booking);
+    const base = `/v2/bookings/${booking.uid}`;
+    for (const guests of [
+      [{ email: "new@example.com" }, { email: "invalid" }],
+      [{ email: "new@example.com" }, { email: "NEW@example.com" }],
+    ]) {
+      expect((await call("POST", `${base}/guests`, { token, body: { guests } })).status).toBe(400);
+      expect(JSON.stringify(booking)).toBe(original);
+    }
+    expect((await call("POST", `${base}/mark-absent`, {
+      token,
+      body: { host: true, attendees: [{ email: booking.attendees[0].email, absent: true }, { email: "unknown@example.com", absent: true }] },
+    })).status).toBe(400);
+    expect(JSON.stringify(booking)).toBe(original);
+  });
+
+  it("accepts only one overlapping reschedule and does not reject an accepted booking", async () => {
+    const { call, store } = setup();
+    const { access_token: token } = await signIn(call);
+    const booking = store.data.bookings.find((item) => item.status === "pending");
+    const base = `/v2/bookings/${booking.uid}`;
+    const decisions = await Promise.all([
+      call("POST", `${base}/confirm`, { token }),
+      call("POST", `${base}/decline`, { token, body: {} }),
+    ]);
+    expect(decisions.map((result) => result.status).sort()).toEqual([200, 400]);
+    expect(booking.status).toBe("accepted");
+    const body = { start: new Date(START + 86400000).toISOString() };
+    const attempts = await Promise.all([
+      call("POST", `${base}/reschedule`, { token, body }),
+      call("POST", `${base}/reschedule`, { token, body }),
+    ]);
+    expect(attempts.map((result) => result.status).sort()).toEqual([201, 400]);
+    expect(store.data.bookings.filter((item) => item.rescheduledFromUid === booking.uid)).toHaveLength(1);
+  });
+
+  it("creates event types after all seed types are deleted without reusing IDs", async () => {
+    const { call, store } = setup();
+    const { access_token: token } = await signIn(call);
+    const ids = store.data.eventTypes.map((item) => item.id);
+    for (const id of ids) expect((await call("DELETE", `/v2/event-types/${id}`, { token })).status).toBe(200);
+    const created = await call("POST", "/v2/event-types", {
+      token, body: { title: "New", slug: "new", lengthInMinutes: 30 },
+    });
+    expect(created.status).toBe(201);
+    expect(created.json.data.id).toBeGreaterThan(Math.max(...ids));
+    expect(store.data.privateLinks).toHaveLength(0);
+  });
+
+  it("rejects bad cursors, dates and profile edits without changing data", async () => {
+    const { call, store } = setup();
+    const { access_token: token } = await signIn(call);
+    expect((await call("GET", "/v2/events?limit=1.5", { token })).status).toBe(400);
+    expect((await call("GET", "/v2/events?cursor=%25%25%25", { token })).status).toBe(400);
+    const link = store.data.privateLinks[0];
+    const linkPath = `/v2/event-types/${link.eventTypeId}/private-links`;
+    expect((await call("POST", linkPath, { token, body: { expiresAt: "invalid" } })).status).toBe(400);
+    const oldLink = JSON.stringify(link);
+    expect((await call("PATCH", `${linkPath}/${link.linkId}`, { token, body: { expiresAt: "invalid" } })).status).toBe(400);
+    expect(JSON.stringify(link)).toBe(oldLink);
+    const oldProfile = JSON.stringify(store.data.me);
+    expect((await call("PATCH", "/v2/me", { token, body: { name: "Changed", defaultScheduleId: 99999 } })).status).toBe(404);
+    expect(JSON.stringify(store.data.me)).toBe(oldProfile);
+  });
+
+  it("keeps roster counts authoritative and preserves event milliseconds", async () => {
+    const { call, store } = setup();
+    const { access_token: token } = await signIn(call);
+    const base = "/v2/events/evt-design-meetup";
+    const patch = await call("PATCH", base, { token, body: { capacity: 7, confirmedCount: 0 } });
+    expect(patch.json.data.confirmedCount).toBe(7);
+    const result = await call("POST", `${base}/registrations/evt-design-meetup-reg-07/approve`, { token });
+    expect(result.json.data.kind).toBe("full");
+    const created = await call("POST", "/v2/events", {
+      token, body: { title: "Short", startTime: "2026-11-29T12:00:00.100Z", endTime: "2026-11-29T12:00:00.900Z" },
+    });
+    expect(created.status).toBe(201);
+    expect(created.json.data.startTime).toBe("2026-11-29T12:00:00.100Z");
+    expect(created.json.data.endTime).toBe("2026-11-29T12:00:00.900Z");
+    const event = store.data.calEvents.find((item) => item.uuid === "evt-design-meetup");
+    event.paymentsEnabled = true;
+    event.capacity = null;
+    const paid = await call("POST", `${base}/registrations/approve-all`, { token });
+    expect(paid.json.data).toEqual({ kind: "started", total: 3 });
+    expect(store.data.calEventRegistrations[event.uuid].filter((item) => item.status === "PENDING_PAYMENT")).toHaveLength(3);
+  });
+
+  it("returns OAuth errors for malformed JSON and renders mock media", async () => {
+    const { handle, call } = setup();
+    for (const endpoint of ["token", "refreshToken", "revoke"]) {
+      const response = await handle(new Request(`${BASE}/api/auth/oauth/${endpoint}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{",
+      }));
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toBe("invalid_request");
+    }
+    const { access_token: token } = await signIn(call);
+    const upload = await call("POST", "/v2/events/evt-design-meetup/cover-image", { token });
+    const image = await handle(new Request(upload.json.data.coverImageUrl));
+    expect(image.headers.get("content-type")).toBe("image/png");
+    expect(Array.from(new Uint8Array(await image.arrayBuffer()).slice(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  });
+
+  it("preserves concurrent webhook edits and never edits a deleted webhook", async () => {
+    const { call, store } = setup();
+    const { access_token: token } = await signIn(call);
+    for (const hooks of [store.data.webhooks, store.data.eventTypeWebhooks]) {
+      const hook = hooks[0];
+      const base = hook.eventTypeId
+        ? `/v2/event-types/${hook.eventTypeId}/webhooks/${hook.id}`
+        : `/v2/webhooks/${hook.id}`;
+      const updates = await Promise.all([
+        call("PATCH", base, { token, body: { active: false } }),
+        call("PATCH", base, { token, body: { payloadTemplate: "updated" } }),
+      ]);
+      expect(updates.map((response) => response.status)).toEqual([200, 200]);
+      const updated = hooks.find((item) => item.id === hook.id);
+      expect(updated).toMatchObject({ active: false, payloadTemplate: "updated" });
+      const outcomes = await Promise.all([
+        call("PATCH", base, { token, body: { active: true } }),
+        call("DELETE", base, { token }),
+      ]);
+      expect(outcomes.map((response) => response.status)).toEqual([404, 200]);
+    }
+  });
+
+
+  it("requires the network sign-in key even with an allow decision", async () => {
+    const store = new MockStore({ now: new Date(START) });
+    const handle = createHandler(store, { networkKey: "network-test", operatorKey: "operator-test" });
+    const { verifier, challenge } = await pkcePair();
+    const params = new URLSearchParams({
+      client_id: MOCK_CLIENT_ID, response_type: "code", redirect_uri: REDIRECT_URI,
+      state: "test", code_challenge: challenge, code_challenge_method: "S256", decision: "allow",
+    });
+    const url = `${BASE}/auth/oauth2/authorize?${params}`;
+    expect((await handle(new Request(url))).status).toBe(200);
+    expect(store.codes.size).toBe(0);
+    for (const networkKey of ["wrong", "operator-test"]) {
+      const response = await handle(new Request(url, {
+        method: "POST", body: new URLSearchParams({ networkKey }),
+      }));
+      expect(response.status).toBe(403);
+    }
+    expect(store.codes.size).toBe(0);
+    const accepted = await handle(new Request(url, {
+      method: "POST", body: new URLSearchParams({ networkKey: "network-test" }),
+    }));
+    expect(accepted.status).toBe(302);
+    const code = new URL(accepted.headers.get("location")).searchParams.get("code");
+    const tokenResponse = await handle(new Request(`${BASE}/api/auth/oauth/token`, {
+      method: "POST", body: new URLSearchParams({
+        grant_type: "authorization_code", client_id: MOCK_CLIENT_ID, code,
+        redirect_uri: REDIRECT_URI, code_verifier: verifier,
+      }),
+    }));
+    expect(tokenResponse.status).toBe(200);
+    const tokens = await tokenResponse.json();
+    expect((await handle(new Request(`${BASE}/v2/me`, {
+      headers: { Authorization: `Bearer ${tokens.access_token}` },
+    }))).status).toBe(200);
+    expect((await handle(new Request(`${BASE}/__mock/state`))).status).toBe(403);
+    expect((await handle(new Request(`${BASE}/__mock/state`, {
+      headers: { "X-Mock-Operator-Key": "operator-test" },
+    }))).status).toBe(200);
+  });
+
+  it.each(["reset", "expire-tokens"])("rejects a mutation begun before %s", async (operation) => {
+    const store = new MockStore({ now: new Date(START) });
+    const handle = createHandler(store, { operatorKey: "operator-test" });
+    const { access } = store.issueTokens(MOCK_CLIENT_ID, Number(store.data.me.id));
+    const original = store.data.me.name;
+    const generation = store.generation;
+    const barrier = await handle(new Request(`${BASE}/__mock/${operation}`, {
+      method: "POST", headers: { "X-Mock-Operator-Key": "operator-test" },
+    }));
+    expect(barrier.status).toBe(200);
+    const late = await handle(new Request(`${BASE}/v2/me`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${access.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "stale write" }),
+    }), generation);
+    expect(late.status).toBe(409);
+    expect(store.data.me.name).toBe(original);
+    const next = await handle(new Request(`${BASE}/v2/me`, {
+      headers: { Authorization: `Bearer ${access.token}` },
+    }));
+    expect(next.status).toBe(operation === "reset" ? 200 : 401);
+  });
+
+  it("checks bearer expiry after body parsing", async () => {
+    let now = START;
+    const store = new MockStore({ clock: () => now, accessTokenTtlSeconds: 1 });
+    const handle = createHandler(store);
+    const { access } = store.issueTokens(MOCK_CLIENT_ID, Number(store.data.me.id));
+    const request = new Request(`${BASE}/v2/me`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${access.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "expired write" }),
+    });
+    const original = store.data.me.name;
+    const read = request.text.bind(request);
+    request.text = async () => {
+      const result = await read();
+      now += 2000;
+      return result;
+    };
+    expect((await handle(request)).status).toBe(401);
+    expect(store.data.me.name).toBe(original);
+  });
+
+  it("requires a distinct operator key and redacts webhook secrets", async () => {
+    const store = new MockStore({ clock: () => START, timeZone: "Asia/Tokyo" });
+    const handle = createHandler(store, { operatorKey: "operator-test" });
+    expect(store.data.meta.now).toBe(new Date(START).toISOString());
+    expect(store.data.schedules[0].overrides[1].date).toBe("2026-12-12");
+    expect(() => new MockStore({ accessTokenTtlSeconds: 0 })).toThrow();
+    store.data.webhooks[0].secret = "private-value";
+    for (const endpoint of ["seed", "reset", "expire-tokens"]) {
+      const response = await handle(new Request(`${BASE}/__mock/${endpoint}`, {
+        method: endpoint === "seed" ? "GET" : "POST", headers: { Authorization: "Bearer normal-token" },
+      }));
+      expect(response.status).toBe(403);
+    }
+    const seed = await handle(new Request(`${BASE}/__mock/seed`, { headers: { "X-Mock-Operator-Key": "operator-test" } }));
+    expect(seed.status).toBe(200);
+    expect(await seed.text()).not.toContain("private-value");
+  });
+});
+
 describe("the app's API client against the mock", () => {
   let mock;
 

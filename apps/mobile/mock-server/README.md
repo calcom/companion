@@ -26,7 +26,7 @@ EXPO_PUBLIC_CALCOM_OAUTH_REDIRECT_URI=expo-wxt-app://oauth/callback
 
 Remove those lines to go back to production. `EXPO_PUBLIC_CAL_APP_URL` and
 `EXPO_PUBLIC_CAL_API_URL` replace both regions' hosts (see `utils/region.ts`), so never set
-them for a release build.
+them for a release build. Both overrides must resolve to the same origin; they are enabled only in native iOS/Android development bundles. Each origin gets its own authentication and query-cache storage, so switching origins or removing overrides cannot restore the other backend’s credentials. Browser-extension builds use production routing.
 
 Then tap **Continue with Cal.com**. The mock approves at once and you're signed in as the
 seeded host, Avery Chen.
@@ -42,7 +42,7 @@ seeded host, Avery Chen.
 
 **Android emulator:** run with `--host 0.0.0.0` and `MOCK_CAL_PUBLIC_URL=http://10.0.2.2:4010`,
 and use `http://10.0.2.2:4010` for both app settings. **Physical device:** use your computer's
-LAN address the same way.
+LAN address the same way. When binding outside loopback, the server prints a separate network sign-in key (or accepts `MOCK_CAL_NETWORK_KEY`). Enter it in the OAuth authorization page; the operator key is not an app login credential. Use a trusted local network or a protected tunnel: the development HTTP server does not encrypt traffic.
 
 ## What's seeded
 
@@ -90,12 +90,14 @@ Routes the mock doesn't implement answer 404 and are listed in `GET /__mock/stat
 
 ## Mock-only endpoints
 
+For state inspection, reset, token expiry and seed inspection, send the `X-Mock-Operator-Key` header shown at startup (or set `MOCK_CAL_OPERATOR_KEY` before launching). This is separate from app OAuth tokens. Seed inspection redacts webhook secrets.
+
 | Endpoint | What it does |
 |---|---|
 | `GET /__mock/state` | Counts, OAuth clients, and requests to unimplemented routes. |
-| `GET /__mock/seed` | The whole current data set. |
-| `POST /__mock/reset[?now=ISO]` | Rebuild the seed (around now, or the given time). Tokens stay valid. |
-| `POST /__mock/expire-tokens` | Expire every access token, to test the app's refresh path. |
+| `GET /__mock/seed` | Current data set, with webhook secrets removed. |
+| `POST /__mock/reset[?now=ISO]` | Rebuild the seed (around now, or the given time). Tokens stay valid, but requests started before reset are rejected. |
+| `POST /__mock/expire-tokens` | Expire every access token and reject in-flight requests, to test the app's refresh path. |
 
 ## Tests
 

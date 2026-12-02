@@ -6,6 +6,7 @@
 
 import type { PersistedClient, Persister } from "@tanstack/react-query-persist-client";
 import { CACHE_CONFIG } from "@/config/cache.config";
+import { backendStorageKey, mockOrigin } from "./mockBackend";
 import { type CalRegion, getRegion, isValidRegion, regionPreloaded } from "./region";
 import { safeLogWarn } from "./safeLogger";
 import { generalStorage, secureStorage } from "./storage";
@@ -48,7 +49,7 @@ async function getCurrentUserId(): Promise<number | null> {
 }
 
 function getStorageKey(): string {
-  return `${CACHE_CONFIG.persistence.storageKey}-${getRegion()}`;
+  return backendStorageKey(`${CACHE_CONFIG.persistence.storageKey}-${getRegion()}`, mockOrigin);
 }
 
 // Use the shared general storage adapter for cache persistence
@@ -141,7 +142,7 @@ export const createQueryPersister = (): Persister => {
             secureStorage.get(OAUTH_TOKENS_KEY),
             secureStorage.get(AUTH_TYPE_KEY),
           ]);
-          hasAuth = Boolean(tokens) || Boolean(authType);
+          hasAuth = Boolean(tokens) || authType === "web_session";
         } catch (tokenError) {
           safeLogWarn(
             "[QueryPersister] Failed to read auth state, treating as logged out:",

@@ -7,7 +7,7 @@
  * screenshots and tests see the same data on every run. All people and emails are fictional
  * (example.com / example.org).
  */
-import { addDays, addMinutes, iso, zonedTime } from "./time.ts";
+import { addDays, addMinutes, iso, zonedDate, zonedTime } from "./time.ts";
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
@@ -173,6 +173,54 @@ function bookingFields(extra: JsonObject[] = []): JsonObject[] {
   ];
 }
 
+export function eventTypeDefaults(): JsonObject {
+  return {
+    lengthInMinutesOptions: [],
+    description: "",
+    locations: [{ type: "integration", integration: "cal-video" }],
+    bookingFields: bookingFields(),
+    disableGuests: false,
+    slotInterval: null,
+    minimumBookingNotice: 120,
+    beforeEventBuffer: 0,
+    afterEventBuffer: 0,
+    recurrence: null,
+    metadata: {},
+    price: 0,
+    currency: "usd",
+    lockTimeZoneToggleOnBookingPage: false,
+    seatsPerTimeSlot: null,
+    forwardParamsSuccessRedirect: true,
+    successRedirectUrl: null,
+    isInstantEvent: false,
+    seatsShowAvailabilityCount: true,
+    scheduleId: null,
+    bookingLimitsCount: { disabled: true },
+    onlyShowFirstAvailableSlot: false,
+    bookingLimitsDuration: { disabled: true },
+    bookingWindow: { disabled: true },
+    bookerLayouts: { enabledLayouts: ["month", "week", "column"], defaultLayout: "month" },
+    confirmationPolicy: { disabled: true },
+    requiresBookerEmailVerification: false,
+    hideCalendarNotes: false,
+    color: { lightThemeHex: "#292929", darkThemeHex: "#fafafa" },
+    seats: { disabled: true },
+    offsetStart: 0,
+    customName: "",
+    useDestinationCalendarEmail: false,
+    hideCalendarEventDetails: false,
+    hideOrganizerEmail: false,
+    hidden: false,
+    bookingRequiresAuthentication: false,
+    disableCancelling: { disabled: false },
+    disableRescheduling: { disabled: false },
+    allowReschedulingPastBookings: false,
+    allowReschedulingCancelledBookings: false,
+    showOptimizedSlots: false,
+  };
+}
+
+
 export function createSeed(options: SeedOptions = {}): SeedData {
   const now = options.now ?? new Date();
   const timeZone = options.timeZone ?? "America/New_York";
@@ -273,8 +321,8 @@ export function createSeed(options: SeedOptions = {}): SeedData {
         { days: weekdays, startTime: "13:00", endTime: "17:30" },
       ],
       overrides: [
-        { date: iso(at(9, 0)).slice(0, 10), startTime: "10:00", endTime: "14:00" },
-        { date: iso(at(16, 0)).slice(0, 10), startTime: "00:00", endTime: "00:00" },
+        { date: zonedDate(at(9, 0), timeZone), startTime: "10:00", endTime: "14:00" },
+        { date: zonedDate(at(16, 0), timeZone), startTime: "00:00", endTime: "00:00" },
       ],
     },
     {
@@ -313,48 +361,7 @@ export function createSeed(options: SeedOptions = {}): SeedData {
   // --------------------------------------------------------------------------------------------
   const calVideo: JsonObject = { type: "integration", integration: "cal-video" };
   const eventType = (fields: JsonObject): JsonObject => ({
-    lengthInMinutesOptions: [],
-    description: "",
-    locations: [calVideo],
-    bookingFields: bookingFields(),
-    disableGuests: false,
-    slotInterval: null,
-    minimumBookingNotice: 120,
-    beforeEventBuffer: 0,
-    afterEventBuffer: 0,
-    recurrence: null,
-    metadata: {},
-    price: 0,
-    currency: "usd",
-    lockTimeZoneToggleOnBookingPage: false,
-    seatsPerTimeSlot: null,
-    forwardParamsSuccessRedirect: true,
-    successRedirectUrl: null,
-    isInstantEvent: false,
-    seatsShowAvailabilityCount: true,
-    scheduleId: null,
-    bookingLimitsCount: { disabled: true },
-    onlyShowFirstAvailableSlot: false,
-    bookingLimitsDuration: { disabled: true },
-    bookingWindow: { disabled: true },
-    bookerLayouts: { enabledLayouts: ["month", "week", "column"], defaultLayout: "month" },
-    confirmationPolicy: { disabled: true },
-    requiresBookerEmailVerification: false,
-    hideCalendarNotes: false,
-    color: { lightThemeHex: "#292929", darkThemeHex: "#fafafa" },
-    seats: { disabled: true },
-    offsetStart: 0,
-    customName: "",
-    useDestinationCalendarEmail: false,
-    hideCalendarEventDetails: false,
-    hideOrganizerEmail: false,
-    hidden: false,
-    bookingRequiresAuthentication: false,
-    disableCancelling: { disabled: false },
-    disableRescheduling: { disabled: false },
-    allowReschedulingPastBookings: false,
-    allowReschedulingCancelledBookings: false,
-    showOptimizedSlots: false,
+    ...eventTypeDefaults(),
     ownerId: USER_ID,
     users: ["avery"],
     ...fields,
