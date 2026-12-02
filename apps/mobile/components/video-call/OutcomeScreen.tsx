@@ -11,6 +11,8 @@ function copyFor(outcome: Outcome, address: string): { title: string; body: stri
         return { title: "You left the call", body: address };
       case "removed":
         return { title: "You were removed", body: "A host removed you from this call." };
+      case "replaced":
+        return { title: "You joined from another tab or device", body: address };
       case "ended":
         return { title: "The call has ended", body: "The host ended the meeting for everyone." };
     }

@@ -29,6 +29,12 @@ import { z } from "zod";
 import { safeLogWarn } from "@/utils/safeLogger";
 import { appendCaption } from "../captions";
 import { appendChatMessage, outgoingChatText } from "../chat-message";
+import {
+  CONNECTION_READY_MESSAGE,
+  connectionReadySchema,
+  signConnectionReadiness,
+  verifyConnectionReadiness,
+} from "../connection-readiness";
 import { canPublishScreen } from "../screen-share-support";
 import type {
   CallDriver,
@@ -106,6 +112,7 @@ export class RealtimeKitCallDriver implements CallDriver {
   private readonly cleanup: Array<() => void> = [];
   private destroyed = false;
   private leaving: Promise<void> | null = null;
+  private readonly pendingReplacements = new Set<string>();
 
   constructor(
     private readonly grant: RealtimeKitGrant,
@@ -291,7 +298,15 @@ export class RealtimeKitCallDriver implements CallDriver {
     meeting.chat.on("chatUpdate", this.onChatUpdate);
     meeting.recording.on("recordingUpdate", this.onRecordingUpdate);
     meeting.ai.on("transcript", this.onTranscript);
+    joined.on("participantJoined", this.onPeerJoined);
+    joined.on("participantLeft", this.onPeerLeft);
+    joined.on("participantsCleared", this.clearPendingReplacements);
+    meeting.participants.on("broadcastedMessage", this.onConnectionReady);
     this.cleanup.push(
+      () => joined.off("participantJoined", this.onPeerJoined),
+      () => joined.off("participantLeft", this.onPeerLeft),
+      () => joined.off("participantsCleared", this.clearPendingReplacements),
+      () => meeting.participants.off("broadcastedMessage", this.onConnectionReady),
       () => meeting.ai.off("transcript", this.onTranscript),
       () => meeting.self.off("roomLeft", this.onRoomLeft),
       () => meeting.self.off("roomJoined", this.onRoomJoined),
@@ -303,6 +318,7 @@ export class RealtimeKitCallDriver implements CallDriver {
   }
 
   private unbindEvents(): void {
+    this.clearPendingReplacements();
     for (const off of this.cleanup.splice(0)) {
       try {
         off();
@@ -312,10 +328,46 @@ export class RealtimeKitCallDriver implements CallDriver {
     }
   }
 
+  private onPeerJoined = (peer: { id: string; customParticipantId?: string }): void => {
+    if (this.state.status === "joined" && peer.customParticipantId === this.grant.participantId) {
+      this.pendingReplacements.add(peer.id);
+    }
+  };
+
+  private onPeerLeft = (peer: { id: string }): void => {
+    this.pendingReplacements.delete(peer.id);
+  };
+
+  private clearPendingReplacements = (): void => {
+    this.pendingReplacements.clear();
+  };
+
+  private onConnectionReady = ({ type, payload }: { type: string; payload: unknown }): void => {
+    const key = this.grant.session.connectionReadyKey;
+    if (!key || type !== CONNECTION_READY_MESSAGE || this.state.status !== "joined") return;
+    const parsed = connectionReadySchema.safeParse(payload);
+    if (!parsed.success) return;
+    const { peerId, signature } = parsed.data;
+    if (!this.pendingReplacements.has(peerId) || !verifyConnectionReadiness(key, peerId, signature))
+      return;
+    void this.leaveAs("replaced");
+  };
+
+  private async announceConnectionReady(meeting: RealtimeKitClient): Promise<void> {
+    const key = this.grant.session.connectionReadyKey;
+    if (!key || this.state.status !== "joined") return;
+    const peerId = meeting.self.id;
+    await meeting.participants.broadcastMessage(CONNECTION_READY_MESSAGE, {
+      peerId,
+      signature: signConnectionReadiness(key, peerId),
+    });
+  }
+
   private onRoomLeft = ({ state }: { state: LeaveRoomState }): void => {
     if (this.destroyed || isCallOver(this.state.status)) return;
     // The SDK's recoverable drop: it rejoins on its own and says so with `roomJoined`.
     if (state === "disconnected") {
+      this.clearPendingReplacements();
       if (this.state.status === "joined") this.set({ status: "reconnecting" });
       return;
     }
@@ -349,6 +401,7 @@ export class RealtimeKitCallDriver implements CallDriver {
     if (state === "connected" && this.state.status === "reconnecting")
       this.set({ status: "joined" });
     if ((state === "reconnecting" || state === "disconnected") && this.state.status === "joined") {
+      this.clearPendingReplacements();
       this.set({ status: "reconnecting" });
     }
     if (state === "failed") this.onRoomLeft({ state: "failed" });
@@ -479,6 +532,7 @@ export class RealtimeKitCallDriver implements CallDriver {
       if (this.state.status === "joining") this.set({ status: "joined" });
       this.syncParticipants();
       this.onRecordingUpdate(meeting.recording.recordingState);
+      void this.announceConnectionReady(meeting).catch(() => undefined);
     } catch (error) {
       safeLogWarn("[CalVideo] RealtimeKit join failed", {
         error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
@@ -502,12 +556,16 @@ export class RealtimeKitCallDriver implements CallDriver {
     }
   }
 
-  async leave(): Promise<void> {
+  leave(): Promise<void> {
+    return this.leaveAs("left");
+  }
+
+  private async leaveAs(status: "left" | "replaced"): Promise<void> {
     if (this.destroyed || isCallOver(this.state.status)) return;
     if (this.leaving) return this.leaving;
     const meeting = this.meeting;
     this.leaving = (async () => {
-      this.set({ status: "left", participants: [], dominantSpeakerId: null });
+      this.set({ status, participants: [], dominantSpeakerId: null });
       this.unbindEvents();
       this.meeting = null;
       if (!meeting) return;

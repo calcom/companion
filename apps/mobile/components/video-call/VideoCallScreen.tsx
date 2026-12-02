@@ -185,7 +185,7 @@ export function VideoCallScreen({
   // --- What the driver says happened, folded into the room's story --------------------------
   useEffect(() => {
     if (!grant) return;
-    if (state.status === "removed" || state.status === "ended") {
+    if (state.status === "removed" || state.status === "replaced" || state.status === "ended") {
       nativeCallRef.current?.end("remote");
       noteDriverEnd(state.status);
     } else if (state.status === "left") {
