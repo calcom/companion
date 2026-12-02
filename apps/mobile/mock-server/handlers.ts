@@ -1763,10 +1763,15 @@ export function createHandler(store: MockStore, options: HandlerOptions = {}) {
       const isOAuth = url.pathname.startsWith("/api/auth/oauth/") ||
         url.pathname === "/auth/oauth2/authorize";
       const isApi = url.pathname.startsWith("/v2/");
-      // Reset/expiry keep refresh tokens valid. Session maintenance must still
-      // run against the current token maps, under the same exclusive queue.
-      const isSessionMaintenance = method === "POST" &&
-        ["/api/auth/oauth/refreshToken", "/api/auth/oauth/revoke"].includes(url.pathname);
+      const isAuthorize = url.pathname === "/auth/oauth2/authorize" &&
+        (method === "GET" || (method === "POST" && Boolean(options.networkKey)));
+      const isTokenOperation = method === "POST" &&
+        ["/api/auth/oauth/token", "/api/auth/oauth/refreshToken", "/api/auth/oauth/revoke"].includes(url.pathname);
+      // Only dispatched OAuth operations may decode a body. Unknown OAuth URLs
+      // must not fall through to the asset redirect or parse untrusted input.
+      if (isOAuth && !isAuthorize && !isTokenOperation) {
+        return oauthError(404, "invalid_request", "Unsupported mock OAuth endpoint.");
+      }
       const match = isApi
         ? ROUTES.map((candidate) => ({
             candidate,
@@ -1787,21 +1792,22 @@ export function createHandler(store: MockStore, options: HandlerOptions = {}) {
       }
       const hasBody = method === "POST" || method === "PATCH" || method === "PUT";
       const isImageUpload = /\/(cover-image|person-avatar)$/.test(url.pathname);
-      const parsed = hasBody && !isImageUpload && (isOAuth || match)
+      const parsed = hasBody && !isImageUpload && (isAuthorize || isTokenOperation || match)
         ? await readBody(req)
         : {};
       return await store.runExclusive(async () => {
         const admin = adminRoute(store, url, method, req, options);
         if (admin) return admin;
 
-        if ((isApi || (isOAuth && !isSessionMaintenance)) && generation !== store.generation) {
-          return isOAuth
-            ? oauthError(400, "invalid_request", "Mock state changed; retry the request.")
-            : apiError(url, 409, "Mock state changed; retry the request.");
+        // Reset and access-token expiry are fixture barriers, not OAuth
+        // session barriers. Codes and refresh tokens intentionally survive;
+        // validate them against the current store under this exclusive queue.
+        if (isApi && generation !== store.generation) {
+          return apiError(url, 409, "Mock state changed; retry the request.");
         }
 
         // The web app's OAuth endpoints.
-        if (url.pathname === "/auth/oauth2/authorize" && (method === "GET" || (method === "POST" && options.networkKey)))
+        if (isAuthorize)
           return authorize(store, url, options, method === "POST" ? parsed : undefined);
         if (url.pathname === "/api/auth/oauth/token" && method === "POST")
           return await exchangeCode(store, parsed);
@@ -1857,7 +1863,7 @@ export function createHandler(store: MockStore, options: HandlerOptions = {}) {
         return redirect(`${assetOrigin}${url.pathname}${url.search}`);
       });
     } catch (error) {
-      if (url.pathname.startsWith("/api/auth/oauth/") && error instanceof HttpError) {
+      if ((url.pathname.startsWith("/api/auth/oauth/") || url.pathname === "/auth/oauth2/authorize") && error instanceof HttpError) {
         return oauthError(error.status, "invalid_request", error.message);
       }
       if (error instanceof HttpError) return apiError(url, error.status, error.message);

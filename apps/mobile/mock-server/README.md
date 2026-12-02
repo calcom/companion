@@ -108,8 +108,8 @@ For state inspection, reset, token expiry and seed inspection, send the `X-Mock-
 |---|---|
 | `GET /__mock/state` | Counts, OAuth clients, and requests to unimplemented routes. |
 | `GET /__mock/seed` | Current data set, with webhook secrets removed. |
-| `POST /__mock/reset[?now=ISO]` | Rebuild the seed (around now, or the given time). Tokens stay valid; stale fixture requests are rejected. OAuth refresh and revocation still operate on the current token maps. |
-| `POST /__mock/expire-tokens` | Expire every access token and reject stale fixture requests. Valid refresh tokens can still rotate or be revoked. |
+| `POST /__mock/reset[?now=ISO]` | Rebuild the seed (around now, or the given time). Tokens stay valid; stale fixture requests are rejected. OAuth authorization, code exchange, refresh and revocation still operate on the current session maps. |
+| `POST /__mock/expire-tokens` | Expire every access token and reject stale fixture requests. Valid authorization codes and refresh tokens can still be exchanged, and tokens can be revoked. |
 
 ## Tests
 

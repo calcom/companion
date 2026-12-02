@@ -695,6 +695,62 @@ describe("mock server review regressions", () => {
   });
 
 
+
+  it.each([
+    ["POST", "/api/auth/oauth/unknown"],
+    ["PATCH", "/api/auth/oauth/token"],
+    ["PUT", "/api/auth/oauth/refreshToken"],
+    ["POST", "/auth/oauth2/authorize"],
+  ])("rejects unsupported OAuth operation %s %s before decoding", async (method, pathname) => {
+    const { handle } = setup();
+    const request = new Request(`${BASE}${pathname}`, {
+      method, headers: { "Content-Type": "application/json" }, body: "{",
+    });
+    request.text = jest.fn(async () => { throw new Error("Body should not be read"); });
+    const response = await handle(request);
+    expect(response.status).toBe(404);
+    expect((await response.json()).error).toBe("invalid_request");
+    expect(request.text).not.toHaveBeenCalled();
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  it.each(["reset", "expire-tokens"])("completes a valid one-time code exchange across %s", async (operation) => {
+    const store = new MockStore({ now: new Date(START), appUrl: BASE });
+    const handle = createHandler(store, { operatorKey: "operator-test" });
+    const { verifier, challenge } = await pkcePair();
+    const query = new URLSearchParams({
+      client_id: MOCK_CLIENT_ID, response_type: "code", redirect_uri: REDIRECT_URI,
+      state: "test", code_challenge: challenge, code_challenge_method: "S256",
+    });
+    const authorization = await handle(new Request(`${BASE}/auth/oauth2/authorize?${query}`));
+    expect(authorization.status).toBe(302);
+    const code = new URL(authorization.headers.get("location")).searchParams.get("code");
+    const exchange = () => new Request(`${BASE}/api/auth/oauth/token`, {
+      method: "POST", body: new URLSearchParams({
+        grant_type: "authorization_code", client_id: MOCK_CLIENT_ID,
+        redirect_uri: REDIRECT_URI, code_verifier: verifier, code,
+      }),
+    });
+    const request = exchange();
+    const read = request.text.bind(request);
+    request.text = async () => {
+      const body = await read();
+      const barrier = await handle(new Request(`${BASE}/__mock/${operation}`, {
+        method: "POST", headers: { "X-Mock-Operator-Key": "operator-test" },
+      }));
+      expect(barrier.status).toBe(200);
+      return body;
+    };
+    const exchanged = await handle(request);
+    expect(exchanged.status).toBe(200);
+    const tokens = await exchanged.json();
+    expect(store.userForAccessToken(tokens.access_token)).toBe(Number(store.data.me.id));
+    expect(store.codes.has(code)).toBe(false);
+    const replay = await handle(exchange());
+    expect(replay.status).toBe(400);
+    expect((await replay.json()).error).toBe("invalid_grant");
+  });
+
   it.each(["reset", "expire-tokens"])("keeps refresh and revocation valid across %s", async (operation) => {
     const store = new MockStore({ now: new Date(START) });
     const handle = createHandler(store, { operatorKey: "operator-test" });
