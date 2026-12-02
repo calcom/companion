@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { createContractCheck } from "./contract";
 import { createHandler, tabsForBooking } from "./handlers";
+import { resolveNetworkPolicy } from "./network";
 import { MOCK_CLIENT_ID, MOCK_REDIRECT_URIS } from "./seed";
 import { MockStore } from "./store";
 
@@ -691,6 +692,96 @@ describe("mock server review regressions", () => {
       headers: { Authorization: `Bearer ${access.token}` },
     }));
     expect(next.status).toBe(operation === "reset" ? 200 : 401);
+  });
+
+
+  it.each(["reset", "expire-tokens"])("keeps refresh and revocation valid across %s", async (operation) => {
+    const store = new MockStore({ now: new Date(START) });
+    const handle = createHandler(store, { operatorKey: "operator-test" });
+    const userId = Number(store.data.me.id);
+    const { refresh } = store.issueTokens(MOCK_CLIENT_ID, userId);
+    const toRevoke = store.issueTokens(MOCK_CLIENT_ID, userId);
+    const generation = store.generation;
+    expect((await handle(new Request(`${BASE}/__mock/${operation}`, {
+      method: "POST", headers: { "X-Mock-Operator-Key": "operator-test" },
+    }))).status).toBe(200);
+
+    const refreshRequest = () => new Request(`${BASE}/api/auth/oauth/refreshToken`, {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "refresh_token", client_id: MOCK_CLIENT_ID, refresh_token: refresh.token,
+      }),
+    });
+    const renewed = await handle(refreshRequest(), generation);
+    expect(renewed.status).toBe(200);
+    const tokens = await renewed.json();
+    expect(store.userForAccessToken(tokens.access_token)).toBe(userId);
+    expect(store.refreshTokens.has(refresh.token)).toBe(false);
+    expect((await handle(refreshRequest(), generation)).status).toBe(400);
+
+    for (const token of [toRevoke.access.token, toRevoke.refresh.token]) {
+      const revoked = await handle(new Request(`${BASE}/api/auth/oauth/revoke`, {
+        method: "POST", body: new URLSearchParams({ token }),
+      }), generation);
+      expect(revoked.status).toBe(200);
+    }
+    expect(store.accessTokens.has(toRevoke.access.token)).toBe(false);
+    expect(store.refreshTokens.has(toRevoke.refresh.token)).toBe(false);
+  });
+
+  it.each([
+    ["/v2/me", undefined, 401],
+    ["/v2/me", "invalid-token", 401],
+    ["/v2/not-implemented", "invalid-token", 404],
+  ])("rejects %s before decoding an invalid body", async (pathname, token, status) => {
+    const { handle } = setup();
+    const request = new Request(`${BASE}${pathname}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: "{",
+    });
+    request.text = jest.fn(async () => { throw new Error("Body should not be read"); });
+    expect((await handle(request)).status).toBe(status);
+    expect(request.text).not.toHaveBeenCalled();
+  });
+
+  it("rechecks credentials revoked while a valid body is being parsed", async () => {
+    const { handle, store } = setup();
+    const { access } = store.issueTokens(MOCK_CLIENT_ID, Number(store.data.me.id));
+    const original = store.data.me.name;
+    const request = new Request(`${BASE}/v2/me`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${access.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "revoked write" }),
+    });
+    const read = request.text.bind(request);
+    request.text = async () => {
+      const result = await read();
+      const revoked = await handle(new Request(`${BASE}/api/auth/oauth/revoke`, {
+        method: "POST", body: new URLSearchParams({ token: access.token }),
+      }));
+      expect(revoked.status).toBe(200);
+      return result;
+    };
+    expect((await handle(request)).status).toBe(401);
+    expect(store.data.me.name).toBe(original);
+  });
+
+  it("requires explicit plaintext opt-in and protects HTTPS tunnel sign-in", () => {
+    expect(resolveNetworkPolicy("127.0.0.1", "http://127.0.0.1:4010", false))
+      .toEqual({ requireNetworkKey: false, plaintext: false });
+    expect(resolveNetworkPolicy("::1", "http://[::1]:4010", false))
+      .toEqual({ requireNetworkKey: false, plaintext: false });
+    expect(() => resolveNetworkPolicy("0.0.0.0", "http://10.0.2.2:4010", false))
+      .toThrow("--allow-insecure-lan");
+    expect(() => resolveNetworkPolicy("0.0.0.0", "https://mock.example.test", false))
+      .toThrow("--allow-insecure-lan");
+    expect(resolveNetworkPolicy("0.0.0.0", "http://10.0.2.2:4010", true))
+      .toEqual({ requireNetworkKey: true, plaintext: true });
+    expect(() => resolveNetworkPolicy("127.0.0.1", "http://mock.example.test", false))
+      .toThrow("--allow-insecure-lan");
+    expect(resolveNetworkPolicy("127.0.0.1", "https://mock.example.test", false))
+      .toEqual({ requireNetworkKey: true, plaintext: false });
   });
 
   it("checks bearer expiry after body parsing", async () => {

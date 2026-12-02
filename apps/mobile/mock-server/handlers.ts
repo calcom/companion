@@ -1762,16 +1762,39 @@ export function createHandler(store: MockStore, options: HandlerOptions = {}) {
     try {
       const isOAuth = url.pathname.startsWith("/api/auth/oauth/") ||
         url.pathname === "/auth/oauth2/authorize";
+      const isApi = url.pathname.startsWith("/v2/");
+      // Reset/expiry keep refresh tokens valid. Session maintenance must still
+      // run against the current token maps, under the same exclusive queue.
+      const isSessionMaintenance = method === "POST" &&
+        ["/api/auth/oauth/refreshToken", "/api/auth/oauth/revoke"].includes(url.pathname);
+      const match = isApi
+        ? ROUTES.map((candidate) => ({
+            candidate,
+            found: candidate.pattern.exec(url.pathname),
+          })).find(({ candidate, found }) => found && candidate.method === method)
+        : undefined;
+      const header = req.headers.get("authorization") ?? "";
+      const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+      const unauthorized = () =>
+        apiError(url, 401, "ApiAuthStrategy - access token - Invalid Access Token.");
+      // Reject stale fixture work and unauthorized known routes before parsing.
+      // Unknown routes never parse a body; they are recorded inside the queue.
+      if (isApi && generation !== store.generation) {
+        return apiError(url, 409, "Mock state changed; retry the request.");
+      }
+      if (match?.candidate.auth && (!token || store.userForAccessToken(token) === null)) {
+        return unauthorized();
+      }
       const hasBody = method === "POST" || method === "PATCH" || method === "PUT";
       const isImageUpload = /\/(cover-image|person-avatar)$/.test(url.pathname);
-      const parsed = hasBody && !isImageUpload && (isOAuth || url.pathname.startsWith("/v2/"))
+      const parsed = hasBody && !isImageUpload && (isOAuth || match)
         ? await readBody(req)
         : {};
       return await store.runExclusive(async () => {
         const admin = adminRoute(store, url, method, req, options);
         if (admin) return admin;
 
-        if ((isOAuth || url.pathname.startsWith("/v2/")) && generation !== store.generation) {
+        if ((isApi || (isOAuth && !isSessionMaintenance)) && generation !== store.generation) {
           return isOAuth
             ? oauthError(400, "invalid_request", "Mock state changed; retry the request.")
             : apiError(url, 409, "Mock state changed; retry the request.");
@@ -1786,11 +1809,7 @@ export function createHandler(store: MockStore, options: HandlerOptions = {}) {
           return refresh(store, req, parsed);
         if (url.pathname === "/api/auth/oauth/revoke" && method === "POST") return revoke(store, parsed);
 
-        if (url.pathname.startsWith("/v2/")) {
-          const match = ROUTES.map((candidate) => ({
-            candidate,
-            found: candidate.pattern.exec(url.pathname),
-          })).find(({ candidate, found }) => found && candidate.method === method);
+        if (isApi) {
           if (!match?.found) {
             store.unhandled.push({
               method,
@@ -1800,12 +1819,9 @@ export function createHandler(store: MockStore, options: HandlerOptions = {}) {
             options.log?.(`UNHANDLED ${method} ${url.pathname}`);
             return apiError(url, 404, `Cannot ${method} ${url.pathname}`);
           }
-          const header = req.headers.get("authorization") ?? "";
-          const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+          // A credential may expire or be revoked during body parsing.
           const userId = token ? store.userForAccessToken(token) : null;
-          if (match.candidate.auth && userId === null) {
-            return apiError(url, 401, "ApiAuthStrategy - access token - Invalid Access Token.");
-          }
+          if (match.candidate.auth && userId === null) return unauthorized();
           const params: Params = {};
           match.candidate.keys.forEach((key, index) => {
             params[key] = decodeURIComponent(match.found?.[index + 1] ?? "");

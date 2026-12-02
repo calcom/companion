@@ -2,13 +2,14 @@
  * Runs the mock Cal.com backend.
  *
  *   bun run mock:server [--port 4010] [--host 127.0.0.1] [--consent] [--now 2026-11-27T15:00:00Z]
- *                       [--time-zone America/New_York] [--access-token-ttl 1800]
+ *                       [--time-zone America/New_York] [--access-token-ttl 1800] [--allow-insecure-lan]
  *
  * Point the app at it with EXPO_PUBLIC_CAL_APP_URL / EXPO_PUBLIC_CAL_API_URL (see README.md).
  */
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
 import { createHandler } from "./handlers.ts";
+import { resolveNetworkPolicy } from "./network.ts";
 import { MOCK_CLIENT_ID, MOCK_REDIRECT_URIS } from "./seed.ts";
 import { MockStore } from "./store.ts";
 
@@ -21,7 +22,8 @@ function flag(name: string): string | undefined {
 
 const port = Number(flag("port") ?? process.env.MOCK_CAL_PORT ?? 4010);
 const host = flag("host") ?? process.env.MOCK_CAL_HOST ?? "127.0.0.1";
-const origin = `http://${host === "0.0.0.0" ? "localhost" : host}:${port}`;
+const hostname = host === "0.0.0.0" ? "localhost" : host;
+const origin = `http://${hostname.includes(":") ? `[${hostname}]` : hostname}:${port}`;
 const now = flag("now");
 const ttl = flag("access-token-ttl");
 const publicUrl = process.env.MOCK_CAL_PUBLIC_URL ?? origin;
@@ -29,8 +31,16 @@ const reference = now ? Date.parse(now) : Date.now();
 if (!Number.isFinite(reference)) throw new Error("--now must be a valid date");
 const startedAt = Date.now();
 const operatorKey = process.env.MOCK_CAL_OPERATOR_KEY || randomBytes(24).toString("hex");
-const loopback = ["127.0.0.1", "::1", "localhost"].includes(host);
-const networkKey = loopback ? undefined : process.env.MOCK_CAL_NETWORK_KEY || randomBytes(24).toString("hex");
+const networkPolicy = resolveNetworkPolicy(host, publicUrl, flag("allow-insecure-lan") === "true");
+const networkKey = networkPolicy.requireNetworkKey
+  ? process.env.MOCK_CAL_NETWORK_KEY || randomBytes(24).toString("hex")
+  : undefined;
+if (networkPolicy.plaintext) {
+  console.warn(
+    "WARNING: --allow-insecure-lan enables unencrypted HTTP access. " +
+    "Network keys, OAuth tokens and fixture data can be intercepted. Use only a trusted development network."
+  );
+}
 if (networkKey && networkKey === operatorKey) throw new Error("Network and operator keys must be distinct");
 
 const store = new MockStore({
