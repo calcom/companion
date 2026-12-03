@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import {
   Alert,
   Platform,
@@ -143,10 +143,19 @@ export const EditAvailabilityOverrideScreen = forwardRef<
   );
 
   // Initialize from existing override if editing
+  // Seed the form once: later cache writes (optimistic save, rollback) must not reset edits.
+  const hasSeededRef = useRef(false);
   useEffect(() => {
-    if (schedule && isEditing && schedule.overrides && overrideIndex !== undefined) {
+    if (
+      !hasSeededRef.current &&
+      schedule &&
+      isEditing &&
+      schedule.overrides &&
+      overrideIndex !== undefined
+    ) {
       const override = schedule.overrides[overrideIndex];
       if (override) {
+        hasSeededRef.current = true;
         setSelectedDate(override.date ?? "");
         const start = override.startTime ?? "00:00";
         const end = override.endTime ?? "00:00";
