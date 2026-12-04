@@ -16,6 +16,7 @@
 
 import { Platform } from "react-native";
 
+import { mockOrigin } from "./mockBackend";
 import { generalStorage, isChromeStorageAvailable } from "./storage";
 
 export type CalRegion = "us" | "eu";
@@ -121,13 +122,30 @@ function notify(): void {
   }
 }
 
+/**
+ * Build-time overrides for a local backend such as the mock server (`apps/mobile/mock-server`).
+ * When set, they replace the web app and API origins for every region. Leave them unset in
+ * release builds. Read as literal `process.env.EXPO_PUBLIC_*` so Expo inlines them.
+ */
+export function getCalAppUrlOverride(): string | null {
+  return mockOrigin;
+}
+
+export function getCalApiUrlOverride(): string | null {
+  return mockOrigin;
+}
+
 /** Fully-qualified origin of the Cal.com web app for the current region. */
 export function getCalAppUrl(region: CalRegion = currentRegion): string {
+  const override = getCalAppUrlOverride();
+  if (override) return override;
   return region === "eu" ? "https://app.cal.eu" : "https://app.cal.com";
 }
 
 /** Fully-qualified origin of the Cal.com API for the current region. */
 export function getCalApiUrl(region: CalRegion = currentRegion): string {
+  const override = getCalApiUrlOverride();
+  if (override) return override;
   return region === "eu" ? "https://api.cal.eu" : "https://api.cal.com";
 }
 
@@ -167,4 +185,17 @@ export function getCalPrivacyPolicyUrl(): string {
  * Useful for code (e.g. `appendStandaloneParam`) that needs to recognize any
  * Cal.com app URL regardless of the user's current region.
  */
-export const CAL_APP_HOSTNAMES: ReadonlySet<string> = new Set(["app.cal.com", "app.cal.eu"]);
+export const CAL_APP_HOSTNAMES: ReadonlySet<string> = new Set([
+  "app.cal.com",
+  "app.cal.eu",
+  ...hostnameOf(getCalAppUrlOverride()),
+]);
+
+function hostnameOf(origin: string | null): string[] {
+  if (!origin) return [];
+  try {
+    return [new URL(origin).hostname];
+  } catch {
+    return [];
+  }
+}
