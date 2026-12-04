@@ -48,7 +48,7 @@ function initialRoom(link: CalVideoCallTarget): RoomRef | null {
  */
 export function useCalVideoRoom({
   link,
-  bookingUid = link.kind === "booking-call" ? link.bookingUid : undefined,
+  bookingUid: linkedBookingUid,
   getAccessToken,
   beforeGrant,
 }: {
@@ -59,6 +59,7 @@ export function useCalVideoRoom({
   /** Runs just before a grant is stored, to release anything the driver is about to need. */
   beforeGrant?: () => void;
 }) {
+  const bookingUid = link.kind === "booking-call" ? link.bookingUid : linkedBookingUid;
   const [room, setRoom] = useState<RoomRef | null>(() => initialRoom(link));
   const [grant, setGrant] = useState<JoinGrant | null>(null);
   const [failure, setFailure] = useState<RoomFailure | null>(null);

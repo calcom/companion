@@ -306,6 +306,26 @@ describe("useCalVideoRoom with a 2.0 booking call", () => {
     expect(mockDismissActivity).toHaveBeenCalledWith(BOOKING.bookingUid);
   });
 
+  test("leaving a rescheduled call dismisses the replacement booking's reminder", async () => {
+    mockAdmit.mockResolvedValue({
+      kind: "admitted",
+      token: "embed",
+      sessionId: "s1",
+      redirectUrl: null,
+    });
+    mockSessionJoin.mockResolvedValue({ kind: "admitted", grant: GRANT, roomSlug: "booking-room" });
+    const getAccessToken = () => Promise.resolve("oauth");
+    const { result } = await renderHook(() =>
+      useCalVideoRoom({ link: BOOKING, bookingUid: "old-booking-uid", getAccessToken })
+    );
+    await act(() => result.current.join("Ana"));
+
+    await act(() => result.current.leave());
+
+    expect(mockDismissActivity).toHaveBeenCalledTimes(1);
+    expect(mockDismissActivity).toHaveBeenCalledWith(BOOKING.bookingUid);
+  });
+
   test("only dismisses the reminder after a successful end", async () => {
     mockAdmit.mockResolvedValue({
       kind: "admitted",
