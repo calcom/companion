@@ -59,11 +59,13 @@ describe("admission", () => {
   beforeEach(() => mockFetch.mockReset());
 
   test("posts the name to the booking's admission, with the app's token, and keeps the cookie", async () => {
-    mockFetch.mockResolvedValue(reply({ token: "embed", sessionId: "s1", redirectUrl: null }));
+    mockFetch.mockResolvedValue(
+      reply({ ticket: "ticket", roomSlug: "booking-room", redirectUrl: null })
+    );
 
     await expect(
       admitToBooking({ call, displayName: "Guest", email: "  ", accessToken: "oauth" })
-    ).resolves.toEqual({ kind: "admitted", token: "embed", sessionId: "s1", redirectUrl: null });
+    ).resolves.toEqual({ kind: "admitted", ticket: "ticket", roomSlug: "booking-room" });
 
     const [url, init] = mockFetch.mock.calls[0];
     expect(url).toBe("https://app.cal.com/api/video/booking-admission/r63umUSdfs8QX7ajaYiYhy");
@@ -75,7 +77,7 @@ describe("admission", () => {
   });
 
   test("sends an email when there is one, and no Authorization for a signed-out guest", async () => {
-    mockFetch.mockResolvedValue(reply({ token: "embed", sessionId: "s1" }));
+    mockFetch.mockResolvedValue(reply({ ticket: "ticket", roomSlug: "booking-room" }));
 
     await admitToBooking({ call, displayName: "Guest", email: " ana@example.com " });
 
@@ -84,8 +86,8 @@ describe("admission", () => {
     expect(JSON.parse(init.body)).toEqual({ displayName: "Guest", email: "ana@example.com" });
   });
 
-  test("a 200 without a token or session is not an admission", async () => {
-    mockFetch.mockResolvedValue(reply({ token: "embed" }));
+  test("a 200 without a ticket or room slug is not an admission", async () => {
+    mockFetch.mockResolvedValue(reply({ ticket: "ticket" }));
 
     await expect(admitToBooking({ call, displayName: "Guest" })).resolves.toEqual({
       kind: "failure",
@@ -119,12 +121,13 @@ describe("admission", () => {
 });
 
 describe("session join", () => {
+  const admission = { roomSlug: "booking-room", ticket: "ticket" };
   beforeEach(() => mockFetch.mockReset());
 
-  test("joins with the embed token alone and returns the grant and its room", async () => {
+  test("joins with the ticket alone and returns the grant and its room", async () => {
     mockFetch.mockResolvedValue(reply({ grant, roomSlug: "booking-room" }));
 
-    const result = await joinBookingSession({ call, sessionId: "s1", token: "embed" });
+    const result = await joinBookingSession({ call, ...admission });
 
     expect(result).toEqual({
       kind: "admitted",
@@ -136,16 +139,16 @@ describe("session join", () => {
       roomSlug: "booking-room",
     });
     const [url, init] = mockFetch.mock.calls[0];
-    expect(url).toBe("https://cal.video/api/sessions/s1/join");
+    expect(url).toBe("https://cal.video/api/rooms/booking-room/ticket-join");
     expect(init.credentials).toBe("omit");
-    expect(init.headers.Authorization).toBe("Bearer embed");
+    expect(init.headers.Authorization).toBe("Bearer ticket");
     expect(init.body).toBe("{}");
   });
 
   test("a grant without its room is unusable", async () => {
     mockFetch.mockResolvedValue(reply({ grant }));
 
-    await expect(joinBookingSession({ call, sessionId: "s1", token: "embed" })).resolves.toEqual({
+    await expect(joinBookingSession({ call, ...admission })).resolves.toEqual({
       kind: "failure",
       failure: "error",
     });
@@ -153,9 +156,12 @@ describe("session join", () => {
 
   test("reads the session join's refusals", () => {
     expect(sessionJoinFailure(404, { outcome: "not-found" })).toBe("not-found");
-    expect(sessionJoinFailure(403, { outcome: "full" })).toBe("full");
+    expect(sessionJoinFailure(403, { outcome: "meeting-full" })).toBe("full");
     expect(sessionJoinFailure(429, {})).toBe("rate-limited");
-    expect(sessionJoinFailure(503, { outcome: "unavailable" })).toBe("error");
+    expect(sessionJoinFailure(410, { outcome: "meeting-ended" })).toBe("not-found");
+    expect(sessionJoinFailure(409, { outcome: "meeting-too-long" })).toBe("needs-web");
+    expect(sessionJoinFailure(503, { outcome: "meeting-unavailable" })).toBe("needs-web");
+    expect(sessionJoinFailure(500, { outcome: "error" })).toBe("error");
   });
 
   test("reads a refused tick the way the web pre-join does", () => {
@@ -174,15 +180,15 @@ describe("session join", () => {
   test("asks for the tick when the call wants one and the page showed the checkbox", async () => {
     mockFetch.mockResolvedValue(consentRefusal);
 
-    await expect(
-      joinBookingSession({ call: consentCall, sessionId: "s1", token: "embed" })
-    ).resolves.toEqual({ kind: "consent-required" });
+    await expect(joinBookingSession({ call: consentCall, ...admission })).resolves.toEqual({
+      kind: "consent-required",
+    });
   });
 
   test("asked for a tick the app couldn't read a checkbox for, the call goes to the web", async () => {
     mockFetch.mockResolvedValue(consentRefusal);
 
-    await expect(joinBookingSession({ call, sessionId: "s1", token: "embed" })).resolves.toEqual({
+    await expect(joinBookingSession({ call, ...admission })).resolves.toEqual({
       kind: "failure",
       failure: "needs-web",
     });
@@ -193,8 +199,7 @@ describe("session join", () => {
 
     const result = await joinBookingSession({
       call: consentCall,
-      sessionId: "s1",
-      token: "embed",
+      ...admission,
       speechConsent: { agreed: true, version: "3.0" },
     });
 
@@ -210,8 +215,7 @@ describe("session join", () => {
     await expect(
       joinBookingSession({
         call: consentCall,
-        sessionId: "s1",
-        token: "embed",
+        ...admission,
         speechConsent: { agreed: true, version: "3.0" },
       })
     ).resolves.toEqual({ kind: "consent-refused", refusal: "reload" });
@@ -223,8 +227,7 @@ describe("session join", () => {
     await expect(
       joinBookingSession({
         call: consentCall,
-        sessionId: "s1",
-        token: "embed",
+        ...admission,
         speechConsent: { agreed: true, version: "3.0" },
       })
     ).resolves.toEqual({ kind: "consent-refused", refusal: "retry" });

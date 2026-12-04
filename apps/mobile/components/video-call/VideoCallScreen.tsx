@@ -231,7 +231,7 @@ export function VideoCallScreen({
   const calChat = useCalChat({
     origin: roomRef.origin,
     sessionId: calChatEnabled && grant ? grant.sessionId : null,
-    bearerToken: room.embedToken,
+    bearerToken: room.bookingTicket,
     viewer: calChatViewer,
     open: panel === "chat",
     onCallFrame: gateway.onFrame,

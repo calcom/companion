@@ -96,7 +96,7 @@ export function useCalChat(input: {
   origin: string;
   /** Null while there is no grant, or when the session is on the provider's chat: nothing is fetched. */
   sessionId: string | null;
-  /** A booking call's embed token, which identifies the participant instead of the `cvi` cookie. */
+  /** A booking call's ticket, which identifies the participant instead of the `cvi` cookie. */
   bearerToken?: string | null;
   viewer: CalChatViewer | null;
   open: boolean;
