@@ -2,13 +2,13 @@
  * Getting into a Cal Video 2.0 booking call, the two steps the web page's embedded frame takes.
  *
  * 1. Admission, on the web app (`POST <app>/api/video/booking-admission/<uid>`): decides host or
- *    guest from the booking and returns an embed token for this person. A guest's `cvbg` cookie
+ *    guest from the booking and returns a room ticket and slug. A guest's `cvbg` cookie
  *    (path-scoped to that route) keeps the same participant across retries.
- * 2. Session join, on the video origin (`POST <video>/api/sessions/<sessionId>/join` with the
- *    embed token as `Bearer`): returns the same grant a standalone room join does, plus the slug
+ * 2. Ticket join, on the video origin (`POST <video>/api/rooms/<roomSlug>/ticket-join` with the
+ *    ticket as `Bearer`): returns the same grant a standalone room join does, plus the slug
  *    of the booking's room for the control-token routes (leave, recording, captions).
  *
- * The embed token also authorises Cal chat for the session, so it is handed back to the caller.
+ * The room ticket also authorises Cal chat for the session.
  */
 import { fetchWithTimeout } from "@/utils/network";
 import {
@@ -23,7 +23,7 @@ import type { JoinGrant } from "./types";
 const TIMEOUT_MS = 20_000;
 
 export type BookingAdmission =
-  | { kind: "admitted"; token: string; sessionId: string; redirectUrl: string | null }
+  | { kind: "admitted"; ticket: string; roomSlug: string }
   /** The event type asks guests for an email; ask for one and admit again. */
   | { kind: "email-required" }
   | { kind: "failure"; failure: JoinFailure };
@@ -97,19 +97,14 @@ export async function admitToBooking(input: {
   const body = await readJson(response);
   if (!response.ok) return admissionFailure(response.status, body.outcome);
   if (
-    typeof body.token !== "string" ||
-    !body.token ||
-    typeof body.sessionId !== "string" ||
-    !body.sessionId
+    typeof body.ticket !== "string" ||
+    !body.ticket ||
+    typeof body.roomSlug !== "string" ||
+    !body.roomSlug
   ) {
     return { kind: "failure", failure: "error" };
   }
-  return {
-    kind: "admitted",
-    token: body.token,
-    sessionId: body.sessionId,
-    redirectUrl: typeof body.redirectUrl === "string" ? body.redirectUrl : null,
-  };
+  return { kind: "admitted", ticket: body.ticket, roomSlug: body.roomSlug };
 }
 
 /**
@@ -138,9 +133,13 @@ export async function fetchBookingSpeechConsent(input: {
 
 /** What a session join refusal means for the app. */
 export function sessionJoinFailure(status: number, body: Record<string, unknown>): JoinFailure {
-  if (status === 429) return "rate-limited";
-  if (status === 404 || body.outcome === "not-found") return "not-found";
-  if (body.outcome === "full") return "full";
+  const { outcome } = body;
+  if (status === 429 || outcome === "rate-limited") return "rate-limited";
+  if (status === 404 || status === 410 || outcome === "not-found" || outcome === "meeting-ended") {
+    return "not-found";
+  }
+  if (outcome === "meeting-full") return "full";
+  if (outcome === "meeting-too-long" || outcome === "meeting-unavailable") return "needs-web";
   return "error";
 }
 
@@ -153,21 +152,21 @@ export function speechConsentRefusalFor(reason: unknown): SpeechConsentRefusal |
 
 export async function joinBookingSession(input: {
   call: CalVideoBookingCall;
-  sessionId: string;
-  token: string;
+  roomSlug: string;
+  ticket: string;
   /** Only a ticked box is sent; the server decides whether this person needed one. */
   speechConsent?: GuestSpeechConsent | null;
 }): Promise<BookingSessionJoin> {
   const response = await fetchWithTimeout(
-    `${input.call.videoOrigin}/api/sessions/${encodeURIComponent(input.sessionId)}/join`,
+    `${input.call.videoOrigin}/api/rooms/${encodeURIComponent(input.roomSlug)}/ticket-join`,
     {
       method: "POST",
-      // The embed token is the whole identity here; a room's `cvi` cookie must not mix in.
+      // The ticket is the whole identity here; a room's `cvi` cookie must not mix in.
       credentials: "omit",
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
-        Authorization: `Bearer ${input.token}`,
+        Authorization: `Bearer ${input.ticket}`,
       },
       body: JSON.stringify(input.speechConsent ? { speechConsent: input.speechConsent } : {}),
     },

@@ -81,7 +81,7 @@ export interface CalChatApi {
 }
 
 /**
- * `bearerToken` is a booking call's embed token: the server then identifies the participant by it
+ * `bearerToken` is a booking call's ticket: the server then identifies the participant by it
  * and ignores the `cvi` cookie, so no cookies are sent. Standalone rooms send the cookie instead.
  */
 export function createCalChatApi(input: {
