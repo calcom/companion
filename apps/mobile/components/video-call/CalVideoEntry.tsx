@@ -48,6 +48,7 @@ export function CalVideoEntry({
   return (
     <VideoCallScreen
       link={target}
+      bookingUid={link.kind === "booking" ? link.bookingUid : undefined}
       viewerName={viewerName}
       viewerAvatarUrl={viewerAvatarUrl}
       accessToken={accessToken}

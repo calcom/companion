@@ -24,6 +24,7 @@ import type {
   SessionEnd,
 } from "@/services/cal-video/room-screen";
 import type { JoinGrant } from "@/services/cal-video/types";
+import { dismissNextCallLiveActivity } from "@/services/nextCallLiveActivity";
 import type { CalVideoRoomLink } from "@/utils/cal-video-links";
 import { safeLogWarn } from "@/utils/safeLogger";
 
@@ -47,15 +48,18 @@ function initialRoom(link: CalVideoCallTarget): RoomRef | null {
  */
 export function useCalVideoRoom({
   link,
+  bookingUid: linkedBookingUid,
   getAccessToken,
   beforeGrant,
 }: {
   link: CalVideoCallTarget;
+  bookingUid?: string;
   /** Resolves when the join needs it, so a token that expired while the screen sat open is renewed. */
   getAccessToken: () => Promise<string | null>;
   /** Runs just before a grant is stored, to release anything the driver is about to need. */
   beforeGrant?: () => void;
 }) {
+  const bookingUid = link.kind === "booking-call" ? link.bookingUid : linkedBookingUid;
   const [room, setRoom] = useState<RoomRef | null>(() => initialRoom(link));
   const [grant, setGrant] = useState<JoinGrant | null>(null);
   const [failure, setFailure] = useState<RoomFailure | null>(null);
@@ -283,15 +287,19 @@ export function useCalVideoRoom({
     setSessionEnd((existing) => existing ?? "left");
     resetKnock();
     setGrant(null);
-    if (current && roomRef.current) void leaveRoom(roomRef.current, current.controlToken);
-  }, [grant, resetKnock]);
+    if (current) {
+      if (roomRef.current) void leaveRoom(roomRef.current, current.controlToken);
+      if (bookingUid) void dismissNextCallLiveActivity(bookingUid);
+    }
+  }, [grant, resetKnock, bookingUid]);
 
   const end = useCallback(async () => {
     if (!grant || !roomRef.current) throw new Error("No grant to end this meeting with");
     await endMeeting(roomRef.current, grant.controlToken);
     setSessionEnd("ended");
     setGrant(null);
-  }, [grant]);
+    if (bookingUid) void dismissNextCallLiveActivity(bookingUid);
+  }, [grant, bookingUid]);
 
   /** Back to the pre-join form. */
   const rejoin = useCallback(() => {
@@ -318,10 +326,14 @@ export function useCalVideoRoom({
   );
 
   /** The driver reported an ending (removed, ended, dropped). */
-  const noteDriverEnd = useCallback((ending: SessionEnd) => {
-    setSessionEnd((existing) => existing ?? ending);
-    setGrant(null);
-  }, []);
+  const noteDriverEnd = useCallback(
+    (ending: SessionEnd) => {
+      setSessionEnd((existing) => existing ?? ending);
+      setGrant(null);
+      if (bookingUid) void dismissNextCallLiveActivity(bookingUid);
+    },
+    [bookingUid]
+  );
 
   return {
     grant,

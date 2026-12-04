@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 // The room API is the test boundary: what the join carries is the behaviour under test.
 const mockJoinRoom = jest.fn();
 const mockLeaveRoom = jest.fn();
+const mockEndMeeting = jest.fn();
+const mockDismissActivity = jest.fn();
 jest.mock("@/services/cal-video/api", () => ({
-  endMeeting: jest.fn(),
+  endMeeting: (...args) => mockEndMeeting(...args),
   joinRoom: (...args) => mockJoinRoom(...args),
   knockRoom: jest.fn(),
   knockStatus: jest.fn(),
@@ -17,6 +19,9 @@ jest.mock("@/services/cal-video/booking-api", () => ({
   admitToBooking: (...args) => mockAdmit(...args),
   fetchBookingSpeechConsent: (...args) => mockConsentRoute(...args),
   joinBookingSession: (...args) => mockSessionJoin(...args),
+}));
+jest.mock("@/services/nextCallLiveActivity", () => ({
+  dismissNextCallLiveActivity: (...args) => mockDismissActivity(...args),
 }));
 
 const { act, renderHook, waitFor } = require("@testing-library/react-native");
@@ -86,6 +91,8 @@ describe("useCalVideoRoom with a 2.0 booking call", () => {
   beforeEach(() => {
     mockJoinRoom.mockReset();
     mockLeaveRoom.mockReset();
+    mockEndMeeting.mockReset();
+    mockDismissActivity.mockReset();
     mockAdmit.mockReset();
     mockSessionJoin.mockReset();
     mockConsentRoute.mockReset();
@@ -296,5 +303,48 @@ describe("useCalVideoRoom with a 2.0 booking call", () => {
       "ct"
     );
     expect(result.current.sessionEnd).toBe("left");
+    expect(mockDismissActivity).toHaveBeenCalledWith(BOOKING.bookingUid);
+  });
+
+  test("leaving a rescheduled call dismisses the replacement booking's reminder", async () => {
+    mockAdmit.mockResolvedValue({
+      kind: "admitted",
+      token: "embed",
+      sessionId: "s1",
+      redirectUrl: null,
+    });
+    mockSessionJoin.mockResolvedValue({ kind: "admitted", grant: GRANT, roomSlug: "booking-room" });
+    const getAccessToken = () => Promise.resolve("oauth");
+    const { result } = await renderHook(() =>
+      useCalVideoRoom({ link: BOOKING, bookingUid: "old-booking-uid", getAccessToken })
+    );
+    await act(() => result.current.join("Ana"));
+
+    await act(() => result.current.leave());
+
+    expect(mockDismissActivity).toHaveBeenCalledTimes(1);
+    expect(mockDismissActivity).toHaveBeenCalledWith(BOOKING.bookingUid);
+  });
+
+  test("only dismisses the reminder after a successful end", async () => {
+    mockAdmit.mockResolvedValue({
+      kind: "admitted",
+      token: "embed",
+      sessionId: "s1",
+      redirectUrl: null,
+    });
+    mockSessionJoin.mockResolvedValue({ kind: "admitted", grant: GRANT, roomSlug: "booking-room" });
+    const result = await render();
+    await act(() => result.current.join("Ana"));
+    mockEndMeeting.mockRejectedValueOnce(new Error("offline"));
+
+    await act(async () => {
+      await expect(result.current.end()).rejects.toThrow("offline");
+    });
+    expect(mockDismissActivity).not.toHaveBeenCalled();
+
+    await act(() => result.current.end());
+    expect(result.current.sessionEnd).toBe("ended");
+    expect(mockDismissActivity).toHaveBeenCalledWith(BOOKING.bookingUid);
   });
 });

@@ -22,6 +22,7 @@ import { planNextCallLiveActivity } from "@/utils/next-call-live-activity";
 const MAX_TIMER_MS = 12 * 60 * 60 * 1000;
 
 let timer: ReturnType<typeof setTimeout> | null = null;
+const dismissedBookingUids = new Set<string>();
 
 function clearTimer(): void {
   if (timer !== null) {
@@ -59,7 +60,10 @@ export async function syncNextCallLiveActivity(
   clearTimer();
 
   const now = options.now ?? new Date();
-  const plan = planNextCallLiveActivity(bookings, now);
+  const plan = planNextCallLiveActivity(
+    bookings.filter((booking) => !dismissedBookingUids.has(booking.uid || String(booking.id))),
+    now
+  );
   const resync = () => {
     const run =
       options.resync ?? (() => syncNextCallLiveActivity(bookings, { resync: options.resync }));
@@ -91,9 +95,21 @@ export async function syncNextCallLiveActivity(
   }
 }
 
+/** Dismisses a booking's reminder without letting the next sync recreate it. */
+export async function dismissNextCallLiveActivity(uid: string): Promise<void> {
+  if (Platform.OS !== "ios") return;
+  dismissedBookingUids.add(uid);
+  try {
+    await endLiveActivity(uid);
+  } catch (error) {
+    console.warn("Failed to dismiss next-call Live Activity:", error);
+  }
+}
+
 /** Ends any running activity and drops pending timers (sign-out). */
 export async function clearNextCallLiveActivity(): Promise<void> {
   clearTimer();
+  dismissedBookingUids.clear();
   if (Platform.OS !== "ios") return;
   await endLiveActivity();
 }

@@ -77,6 +77,7 @@ function targetAddress(target: CalVideoCallTarget): string {
  */
 export function VideoCallScreen({
   link,
+  bookingUid,
   viewerName,
   viewerAvatarUrl,
   accessToken,
@@ -84,6 +85,7 @@ export function VideoCallScreen({
   onClose,
 }: {
   link: CalVideoCallTarget;
+  bookingUid?: string;
   viewerName: string | null;
   viewerAvatarUrl: string | null;
   accessToken: string | null;
@@ -104,6 +106,7 @@ export function VideoCallScreen({
   const releasePreviewRef = useRef<() => void>(() => undefined);
   const room = useCalVideoRoom({
     link,
+    bookingUid,
     getAccessToken,
     beforeGrant: () => releasePreviewRef.current(),
   });
