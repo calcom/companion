@@ -8,7 +8,7 @@ import { HeaderButtonWrapper } from "@/components/HeaderButtonWrapper";
 import type { EditAvailabilityOverrideScreenHandle } from "@/components/screens/EditAvailabilityOverrideScreen";
 import EditAvailabilityOverrideScreenComponent from "@/components/screens/EditAvailabilityOverrideScreen";
 import { getColors } from "@/constants/colors";
-import { CalComAPIService, type Schedule } from "@/services/calcom";
+import { useScheduleForEdit } from "@/hooks/useSchedules";
 import { showErrorAlert } from "@/utils/alerts";
 
 export default function EditAvailabilityOverride() {
@@ -18,8 +18,8 @@ export default function EditAvailabilityOverride() {
   }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [schedule, setSchedule] = useState<Schedule | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Read from the query cache when the schedule screen loaded it recently.
+  const { data: schedule, isLoading, isError } = useScheduleForEdit(id ? Number(id) : undefined);
   const [isSaving, setIsSaving] = useState(false);
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -31,21 +31,14 @@ export default function EditAvailabilityOverride() {
   const isEditing = editingIndex !== undefined;
 
   useEffect(() => {
-    if (id) {
-      setIsLoading(true);
-      CalComAPIService.getScheduleById(Number(id))
-        .then(setSchedule)
-        .catch(() => {
-          showErrorAlert("Error", "Failed to load schedule details");
-          router.back();
-        })
-        .finally(() => setIsLoading(false));
-    } else {
-      setIsLoading(false);
+    if (!id) {
       showErrorAlert("Error", "Schedule ID is missing");
       router.back();
+    } else if (isError) {
+      showErrorAlert("Error", "Failed to load schedule details");
+      router.back();
     }
-  }, [id, router]);
+  }, [id, isError, router]);
 
   const handleClose = useCallback(() => {
     router.back();
@@ -148,7 +141,7 @@ export default function EditAvailabilityOverride() {
       />
       <EditAvailabilityOverrideScreenComponent
         ref={screenRef}
-        schedule={schedule}
+        schedule={schedule ?? null}
         overrideIndex={editingIndex}
         onSuccess={handleSuccess}
         onSavingChange={setIsSaving}

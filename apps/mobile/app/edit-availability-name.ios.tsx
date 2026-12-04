@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { EditAvailabilityNameScreenHandle } from "@/components/screens/EditAvailabilityNameScreen.ios";
 import EditAvailabilityNameScreenComponent from "@/components/screens/EditAvailabilityNameScreen.ios";
 import { getColors } from "@/constants/colors";
-import { CalComAPIService, type Schedule } from "@/services/calcom";
+import { useScheduleById } from "@/hooks/useSchedules";
 import { showErrorAlert } from "@/utils/alerts";
 
 function getPresentationStyle(): "formSheet" | "modal" {
@@ -24,28 +24,21 @@ export default function EditAvailabilityNameIOS() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
   const theme = getColors(isDark);
-  const [schedule, setSchedule] = useState<Schedule | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Read from the query cache: the schedule screen has already loaded it.
+  const { data: schedule, isLoading, isError } = useScheduleById(id ? Number(id) : undefined);
   const [isSaving, setIsSaving] = useState(false);
 
   const screenRef = useRef<EditAvailabilityNameScreenHandle>(null);
 
   useEffect(() => {
-    if (id) {
-      setIsLoading(true);
-      CalComAPIService.getScheduleById(Number(id))
-        .then(setSchedule)
-        .catch(() => {
-          showErrorAlert("Error", "Failed to load schedule details");
-          router.back();
-        })
-        .finally(() => setIsLoading(false));
-    } else {
-      setIsLoading(false);
+    if (!id) {
       showErrorAlert("Error", "Schedule ID is missing");
       router.back();
+    } else if (isError) {
+      showErrorAlert("Error", "Failed to load schedule details");
+      router.back();
     }
-  }, [id, router]);
+  }, [id, isError, router]);
 
   const handleSave = useCallback(() => {
     screenRef.current?.submit();
@@ -115,7 +108,7 @@ export default function EditAvailabilityNameIOS() {
         ) : (
           <EditAvailabilityNameScreenComponent
             ref={screenRef}
-            schedule={schedule}
+            schedule={schedule ?? null}
             onSuccess={handleSuccess}
             onSavingChange={setIsSaving}
             transparentBackground={useGlassEffect}

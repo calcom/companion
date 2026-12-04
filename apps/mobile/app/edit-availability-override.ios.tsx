@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { EditAvailabilityOverrideScreenHandle } from "@/components/screens/EditAvailabilityOverrideScreen.ios";
 import EditAvailabilityOverrideScreenComponent from "@/components/screens/EditAvailabilityOverrideScreen.ios";
 import { getColors } from "@/constants/colors";
-import { CalComAPIService, type Schedule } from "@/services/calcom";
+import { useScheduleForEdit } from "@/hooks/useSchedules";
 import { showErrorAlert } from "@/utils/alerts";
 
 function getPresentationStyle(): "formSheet" | "modal" {
@@ -27,8 +27,8 @@ export default function EditAvailabilityOverrideIOS() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
   const theme = getColors(isDark);
-  const [schedule, setSchedule] = useState<Schedule | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Read from the query cache when the schedule screen loaded it recently.
+  const { data: schedule, isLoading, isError } = useScheduleForEdit(id ? Number(id) : undefined);
   const [isSaving, setIsSaving] = useState(false);
 
   const screenRef = useRef<EditAvailabilityOverrideScreenHandle>(null);
@@ -37,21 +37,14 @@ export default function EditAvailabilityOverrideIOS() {
   const isEditing = editingIndex !== undefined;
 
   useEffect(() => {
-    if (id) {
-      setIsLoading(true);
-      CalComAPIService.getScheduleById(Number(id))
-        .then(setSchedule)
-        .catch(() => {
-          showErrorAlert("Error", "Failed to load schedule details");
-          router.back();
-        })
-        .finally(() => setIsLoading(false));
-    } else {
-      setIsLoading(false);
+    if (!id) {
       showErrorAlert("Error", "Schedule ID is missing");
       router.back();
+    } else if (isError) {
+      showErrorAlert("Error", "Failed to load schedule details");
+      router.back();
     }
-  }, [id, router]);
+  }, [id, isError, router]);
 
   const handleSave = useCallback(() => {
     screenRef.current?.submit();
@@ -134,7 +127,7 @@ export default function EditAvailabilityOverrideIOS() {
         ) : (
           <EditAvailabilityOverrideScreenComponent
             ref={screenRef}
-            schedule={schedule}
+            schedule={schedule ?? null}
             overrideIndex={editingIndex}
             onSuccess={handleSuccess}
             onSavingChange={setIsSaving}

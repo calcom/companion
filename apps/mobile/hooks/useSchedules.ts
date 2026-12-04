@@ -10,6 +10,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { CACHE_CONFIG, queryKeys } from "@/config/cache.config";
 import { CalComAPIService, type Schedule } from "@/services/calcom";
 
@@ -110,13 +111,58 @@ export function useSchedules() {
 export function useScheduleById(id: number | undefined) {
   return useQuery({
     queryKey: queryKeys.schedules.detail(id || 0),
-    queryFn: () => {
-      if (!id) throw new Error("id is required");
-      return CalComAPIService.getScheduleById(id);
-    },
+    queryFn: () => fetchScheduleById(id),
     enabled: !!id, // Only fetch when id is provided
     staleTime: CACHE_CONFIG.schedules.staleTime,
   });
+}
+
+/** A cached schedule younger than this opens an edit sheet without a new request. */
+const SCHEDULE_EDIT_MAX_AGE_MS = 5 * 60 * 1000;
+
+/**
+ * Hook for the sheets that save the whole availability or overrides array (day, override).
+ * A recent cached schedule opens the sheet at once. An older one (for example restored from
+ * storage after an edit on the web) is loaded again first, so a save starts from server data.
+ * That request runs outside the query, so a failure closes only this sheet.
+ */
+export function useScheduleForEdit(id: number | undefined) {
+  const queryClient = useQueryClient();
+  const query = useScheduleById(id);
+  // Decided once, when the sheet opens
+  const [shouldReload] = useState(() => {
+    const state = id ? queryClient.getQueryState(queryKeys.schedules.detail(id)) : undefined;
+    return !!state?.data && Date.now() - state.dataUpdatedAt > SCHEDULE_EDIT_MAX_AGE_MS;
+  });
+  const [isReloading, setIsReloading] = useState(shouldReload);
+  const [reloadFailed, setReloadFailed] = useState(false);
+
+  useEffect(() => {
+    if (!shouldReload || !id) return;
+    let isActive = true;
+    CalComAPIService.getScheduleById(id)
+      .then((schedule) => queryClient.setQueryData(queryKeys.schedules.detail(id), schedule))
+      .catch(() => {
+        if (isActive) setReloadFailed(true);
+      })
+      .finally(() => {
+        if (isActive) setIsReloading(false);
+      });
+    return () => {
+      isActive = false;
+    };
+  }, [id, queryClient, shouldReload]);
+
+  return {
+    data: query.data,
+    isLoading: query.isLoading || isReloading,
+    isError: query.isError || reloadFailed,
+  };
+}
+
+function fetchScheduleById(id: number | undefined) {
+  if (!id) throw new Error("id is required");
+  return CalComAPIService.getScheduleById(id);
 }
 
 /**
@@ -185,6 +231,9 @@ export function useUpdateSchedule() {
       const previousSchedule = queryClient.getQueryData<Schedule | null>(
         queryKeys.schedules.detail(id)
       );
+      const previousScheduleUpdatedAt = queryClient.getQueryState(
+        queryKeys.schedules.detail(id)
+      )?.dataUpdatedAt;
       const previousSchedules = queryClient.getQueryData<Schedule[]>(queryKeys.schedules.lists());
 
       // Optimistically update the detail cache if it exists
@@ -215,7 +264,7 @@ export function useUpdateSchedule() {
         queryClient.setQueryData(queryKeys.schedules.lists(), sortSchedules(updatedList));
       }
 
-      return { previousSchedule, previousSchedules };
+      return { previousSchedule, previousScheduleUpdatedAt, previousSchedules };
     },
     onSuccess: (updatedSchedule, variables) => {
       // Update the specific schedule in cache with server response
@@ -236,9 +285,11 @@ export function useUpdateSchedule() {
     onError: (_error, variables, context) => {
       // Rollback to previous values on error
       if (context?.previousSchedule) {
+        // Keep its age: an edit sheet reloads a copy that is old
         queryClient.setQueryData(
           queryKeys.schedules.detail(variables.id),
-          context.previousSchedule
+          context.previousSchedule,
+          { updatedAt: context.previousScheduleUpdatedAt }
         );
       }
       if (context?.previousSchedules) {
