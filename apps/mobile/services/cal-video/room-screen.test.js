@@ -49,4 +49,11 @@ describe("resolveRoomScreen", () => {
       failure: "disconnected",
     });
   });
+
+  test("a replaced connection is shown as a distinct ending", () => {
+    expect(resolveRoomScreen({ ...base, hasGrant: true, callStatus: "replaced" })).toEqual({
+      kind: "ended",
+      status: "replaced",
+    });
+  });
 });

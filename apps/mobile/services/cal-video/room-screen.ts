@@ -13,7 +13,7 @@ export type JoinFailure =
   | "needs-web"
   | "error";
 export type RoomFailure = JoinFailure | "disconnected";
-export type SessionEnd = "left" | "removed" | "ended";
+export type SessionEnd = Extract<CallStatus, "left" | "removed" | "replaced" | "ended">;
 
 export type KnockState =
   | { status: "idle" }
@@ -37,7 +37,7 @@ export type RoomScreen =
   | { kind: "call" };
 
 function isSessionEnd(status: CallStatus): status is SessionEnd {
-  return status === "left" || status === "removed" || status === "ended";
+  return status === "left" || status === "removed" || status === "replaced" || status === "ended";
 }
 
 export function isActiveKnock(state: KnockState): state is ActiveKnock {

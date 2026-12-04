@@ -17,6 +17,7 @@ export interface SessionByProvider {
     meetingId: string;
     authToken: string;
     hostPresetName: string;
+    connectionReadyKey?: string;
     videoQuality?: "qvga" | "vga" | "hd" | "fhd" | "uhd";
   };
 }
@@ -79,7 +80,6 @@ export type JoinGrant = SfuJoinGrant | LoopbackJoinGrant;
 // Call driver
 // ---------------------------------------------------------------------------------------------
 
-/** `left`, `removed` and `ended` are siblings: three different things that happened to you. */
 export type CallStatus =
   | "idle"
   | "joining"
@@ -87,10 +87,11 @@ export type CallStatus =
   | "reconnecting"
   | "left"
   | "removed"
+  | "replaced"
   | "ended"
   | "error";
 
-const OVER: ReadonlySet<CallStatus> = new Set<CallStatus>(["left", "removed", "ended"]);
+const OVER: ReadonlySet<CallStatus> = new Set<CallStatus>(["left", "removed", "replaced", "ended"]);
 
 export function isCallOver(status: CallStatus): boolean {
   return OVER.has(status);
