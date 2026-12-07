@@ -31,6 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useCreateEventType, useDeleteEventType, useUpdateEventType } from "@/hooks";
+import { useHour12 } from "@/hooks/useUserProfile";
 import {
   CalComAPIService,
   type ConferencingOption,
@@ -47,6 +48,7 @@ import {
   showSuccessAlert,
 } from "@/utils/alerts";
 import { openInAppBrowser } from "@/utils/browser";
+import { formatTime as formatClockTime } from "@/utils/date-time-format";
 import {
   buildLocationOptions,
   mapApiLocationToItem,
@@ -143,6 +145,7 @@ const tabs: Tab[] = [
 export default function EventTypeDetail() {
   const router = useRouter();
   const colorScheme = useColorScheme();
+  const hour12 = useHour12();
   const isDarkMode = colorScheme === "dark";
   // A link (`app.cal.com/event-types/<id>`) passes only the id; the list passes the rest too.
   const { id, title, description, duration, slug } = useLocalSearchParams<{
@@ -924,11 +927,7 @@ export default function EventTypeDetail() {
       return time; // Return original if parsing fails
     }
 
-    return date.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
+    return formatClockTime(date, { hour12 });
   };
 
   const getDaySchedule = () => {

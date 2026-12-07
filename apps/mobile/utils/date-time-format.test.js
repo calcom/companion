@@ -2,6 +2,7 @@ import { describe, expect, test } from "@jest/globals";
 import {
   formatDate,
   formatTime,
+  formatTimeOfDay,
   formatTimeRange,
   formatWallDateTime,
   toWallParts,
@@ -48,6 +49,19 @@ describe("formatTime", () => {
       hour: 19,
       minute: 5,
     });
+  });
+});
+
+describe("formatTimeOfDay", () => {
+  test("follows the 12- or 24-hour clock for a stored time of day", () => {
+    expect(formatTimeOfDay("13:30")).toBe("1:30 PM");
+    expect(formatTimeOfDay("13:30", false)).toBe("13:30");
+    expect(formatTimeOfDay("09:05")).toBe("9:05 AM");
+    expect(formatTimeOfDay("09:05", false)).toBe("09:05");
+    expect(formatTimeOfDay("00:00")).toBe("12:00 AM");
+    expect(formatTimeOfDay("00:00", false)).toBe("00:00");
+    expect(formatTimeOfDay("12:00")).toBe("12:00 PM");
+    expect(formatTimeOfDay("17:00:00", false)).toBe("17:00");
   });
 });
 

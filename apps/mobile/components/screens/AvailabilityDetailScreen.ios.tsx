@@ -21,8 +21,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppPressable } from "@/components/AppPressable";
 import { useDeleteSchedule, useScheduleById, useSetScheduleAsDefault } from "@/hooks/useSchedules";
+import { useHour12 } from "@/hooks/useUserProfile";
 import type { ScheduleAvailability } from "@/services/types";
 import { showErrorAlert, showInfoAlert, showSilentSuccessAlert } from "@/utils/alerts";
+import { formatTimeOfDay } from "@/utils/date-time-format";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -35,17 +37,6 @@ const DAY_NAME_TO_NUMBER: Record<string, number> = {
   Thursday: 4,
   Friday: 5,
   Saturday: 6,
-};
-
-// Convert 24-hour time to 12-hour format with AM/PM
-const formatTime12Hour = (time24: string): string => {
-  const [hours, minutes] = time24.split(":");
-  const hour = parseInt(hours, 10);
-  const min = minutes || "00";
-  const period = hour >= 12 ? "PM" : "AM";
-  const hour12 = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
-  const hour12Padded = hour12.toString().padStart(2, "0");
-  return `${hour12Padded}:${min} ${period}`;
 };
 
 // Format date for display
@@ -78,6 +69,7 @@ export const AvailabilityDetailScreen = forwardRef<
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
+  const hour12 = useHour12();
   const isDark = colorScheme === "dark";
 
   const colors = {
@@ -350,7 +342,8 @@ export const AvailabilityDetailScreen = forwardRef<
                             className={`text-[15px] ${slotIndex > 0 ? "mt-1" : ""}`}
                             style={{ color: colors.text }}
                           >
-                            {formatTime12Hour(slot.startTime)} – {formatTime12Hour(slot.endTime)}
+                            {formatTimeOfDay(slot.startTime, hour12)} –{" "}
+                            {formatTimeOfDay(slot.endTime, hour12)}
                           </Text>
                         ))}
                       </View>
@@ -430,8 +423,8 @@ export const AvailabilityDetailScreen = forwardRef<
                       </Text>
                     ) : (
                       <Text className="text-[15px]" style={{ color: colors.textSecondary }}>
-                        {formatTime12Hour(`${override.startTime}:00`)} –{" "}
-                        {formatTime12Hour(`${override.endTime}:00`)}
+                        {formatTimeOfDay(`${override.startTime}:00`, hour12)} –{" "}
+                        {formatTimeOfDay(`${override.endTime}:00`, hour12)}
                       </Text>
                     )}
                   </View>

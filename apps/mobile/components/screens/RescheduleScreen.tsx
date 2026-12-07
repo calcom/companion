@@ -21,9 +21,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRescheduleBooking } from "@/hooks/useBookings";
+import { useHour12 } from "@/hooks/useUserProfile";
 import type { Booking } from "@/services/calcom";
 import { showErrorAlert, showSilentSuccessAlert } from "@/utils/alerts";
 import { getBookingStartTime } from "@/utils/bookings-utils";
+import { formatTime } from "@/utils/date-time-format";
 import { safeLogError, safeLogInfo } from "@/utils/safeLogger";
 
 const isWeb = Platform.OS === "web";
@@ -48,6 +50,7 @@ export const RescheduleScreen = forwardRef<RescheduleScreenHandle, RescheduleScr
   ) {
     const insets = useSafeAreaInsets();
     const colorScheme = useColorScheme();
+    const hour12 = useHour12();
     const isDark = colorScheme === "dark";
 
     const colors = {
@@ -140,11 +143,7 @@ export const RescheduleScreen = forwardRef<RescheduleScreenHandle, RescheduleScr
     });
 
     // Format time for display
-    const formattedTime = selectedDateTime.toLocaleTimeString(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    });
+    const formattedTime = formatTime(selectedDateTime, { hour12 });
 
     // Generate date options for picker (next 90 days)
     // Note: useMemo must be called before any conditional returns to follow React hooks rules

@@ -5,18 +5,10 @@ import { Alert, Pressable, ScrollView, Switch, Text, useColorScheme, View } from
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getColors } from "@/constants/colors";
 import { useUpdateSchedule } from "@/hooks/useSchedules";
+import { useHour12 } from "@/hooks/useUserProfile";
 import type { Schedule } from "@/services/calcom";
 import { showErrorAlert, showSilentSuccessAlert } from "@/utils/alerts";
-
-// Convert 24-hour time to 12-hour format with AM/PM
-const formatTime12Hour = (time24: string): string => {
-  const [hours, minutes] = time24.split(":");
-  const hour = parseInt(hours, 10);
-  const min = minutes || "00";
-  const period = hour >= 12 ? "PM" : "AM";
-  const hour12 = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
-  return `${hour12}:${min} ${period}`;
-};
+import { formatTimeOfDay } from "@/utils/date-time-format";
 
 // Parse time string to Date object (for DatePicker)
 const timeStringToDate = (timeStr: string): Date => {
@@ -89,6 +81,7 @@ export const EditAvailabilityOverrideScreen = forwardRef<
 ) {
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
+  const hour12 = useHour12();
   const isDark = colorScheme === "dark";
   const theme = getColors(isDark);
   const backgroundColor = transparentBackground
@@ -444,8 +437,8 @@ export const EditAvailabilityOverrideScreen = forwardRef<
                     <Text className="text-[13px] text-[#FF3B30]">Unavailable</Text>
                   ) : (
                     <Text className="text-[13px] text-[#A3A3A3]">
-                      {formatTime12Hour(override.startTime ?? "00:00")} –{" "}
-                      {formatTime12Hour(override.endTime ?? "00:00")}
+                      {formatTimeOfDay(override.startTime ?? "00:00", hour12)} –{" "}
+                      {formatTimeOfDay(override.endTime ?? "00:00", hour12)}
                     </Text>
                   )}
                 </View>

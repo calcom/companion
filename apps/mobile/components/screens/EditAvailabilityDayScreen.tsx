@@ -14,9 +14,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppPressable } from "@/components/AppPressable";
 import { FullScreenModal } from "@/components/FullScreenModal";
 import { useUpdateSchedule } from "@/hooks/useSchedules";
+import { useHour12 } from "@/hooks/useUserProfile";
 import type { Schedule } from "@/services/calcom";
 import type { ScheduleAvailability } from "@/services/types";
 import { showErrorAlert, showSilentSuccessAlert } from "@/utils/alerts";
+import { formatTimeOfDay } from "@/utils/date-time-format";
 import { shadows } from "@/utils/shadows";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -46,16 +48,6 @@ const generateTimeOptions = () => {
 };
 
 const TIME_OPTIONS = generateTimeOptions();
-
-// Convert 24-hour time to 12-hour format with AM/PM
-const formatTime12Hour = (time24: string): string => {
-  const [hours, minutes] = time24.split(":");
-  const hour = parseInt(hours, 10);
-  const min = minutes || "00";
-  const period = hour >= 12 ? "PM" : "AM";
-  const hour12 = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
-  return `${hour12}:${min} ${period}`;
-};
 
 // Parse availability from schedule for a specific day
 const parseAvailabilityForDay = (
@@ -179,6 +171,7 @@ export const EditAvailabilityDayScreen = forwardRef<
 >(function EditAvailabilityDayScreen({ schedule, dayIndex, onSuccess, onSavingChange }, ref) {
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
+  const hour12 = useHour12();
   const isDark = colorScheme === "dark";
 
   const colors = {
@@ -240,7 +233,7 @@ export const EditAvailabilityDayScreen = forwardRef<
                         : "font-medium text-gray-900 dark:text-white"
                     }`}
                   >
-                    {formatTime12Hour(time)}
+                    {formatTimeOfDay(time, hour12)}
                   </Text>
                   {isSelected && (
                     <View className="rounded-full bg-[#007AFF] p-1.5">
@@ -454,7 +447,7 @@ export const EditAvailabilityDayScreen = forwardRef<
                   >
                     <Text className="text-[13px] text-gray-500 dark:text-[#A3A3A3]">Start</Text>
                     <Text className="text-[17px] font-medium text-black dark:text-white">
-                      {formatTime12Hour(slot.startTime)}
+                      {formatTimeOfDay(slot.startTime, hour12)}
                     </Text>
                   </AppPressable>
                 )}
@@ -491,7 +484,7 @@ export const EditAvailabilityDayScreen = forwardRef<
                   >
                     <Text className="text-[13px] text-gray-500 dark:text-[#A3A3A3]">End</Text>
                     <Text className="text-[17px] font-medium text-black dark:text-white">
-                      {formatTime12Hour(slot.endTime)}
+                      {formatTimeOfDay(slot.endTime, hour12)}
                     </Text>
                   </AppPressable>
                 )}
