@@ -15,6 +15,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { authStorageKey, mockOrigin, rejectLegacyMockToken } from "./mockBackend";
 
 /**
  * Check if chrome.storage is available (browser extension context)
@@ -41,7 +42,7 @@ export interface StorageAdapter {
  * Secure storage for sensitive data (tokens, credentials)
  * Uses SecureStore on mobile, chrome.storage on extension, localStorage on web
  */
-export const secureStorage = {
+const rawSecureStorage = {
   get: async (key: string): Promise<string | null> => {
     if (isChromeStorageAvailable()) {
       return new Promise((resolve, reject) => {
@@ -118,6 +119,19 @@ export const secureStorage = {
     }
     await Promise.all(keys.map((key) => SecureStore.deleteItemAsync(key)));
   },
+};
+
+/** Keep credentials for each mock origin separate from production credentials. */
+export const secureStorage = {
+  get: async (key: string): Promise<string | null> => {
+    const value = await rawSecureStorage.get(authStorageKey(key));
+    return mockOrigin ? value : rejectLegacyMockToken(key, value);
+  },
+  set: (key: string, value: string): Promise<void> =>
+    rawSecureStorage.set(authStorageKey(key), value),
+  remove: (key: string): Promise<void> => rawSecureStorage.remove(authStorageKey(key)),
+  removeAll: (keys: string[]): Promise<void> =>
+    rawSecureStorage.removeAll(keys.map((key) => authStorageKey(key))),
 };
 
 /**
