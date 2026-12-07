@@ -66,8 +66,7 @@ export function useCalVideoRoom({
   const [joining, setJoining] = useState(false);
   const [sessionEnd, setSessionEnd] = useState<SessionEnd | null>(null);
   const [knock, setKnock] = useState<KnockState>({ status: "idle" });
-  /** A booking call's embed token: Cal chat for the session is authorised by it. */
-  const [embedToken, setEmbedToken] = useState<string | null>(null);
+  const [bookingTicket, setBookingTicket] = useState<string | null>(null);
   /** The booking asks guests for an email, either up front or after an admission said so. */
   const [emailRequired, setEmailRequired] = useState(
     link.kind === "booking-call" && link.requireEmail
@@ -182,7 +181,7 @@ export function useCalVideoRoom({
   }, [knock]);
 
   const admit = useCallback(
-    (grantIn: JoinGrant, booking: { room: RoomRef; embedToken: string } | null) => {
+    (grantIn: JoinGrant, booking: { room: RoomRef; ticket: string } | null) => {
       safeLogWarn("[CalVideo] admitted", {
         transport: grantIn.transport,
         provider: grantIn.transport === "sfu" ? grantIn.provider : "loopback",
@@ -194,7 +193,7 @@ export function useCalVideoRoom({
       if (booking) {
         roomRef.current = booking.room;
         setRoom(booking.room);
-        setEmbedToken(booking.embedToken);
+        setBookingTicket(booking.ticket);
       }
       setGrant(grantIn);
       setKnock({ status: "idle" });
@@ -227,7 +226,7 @@ export function useCalVideoRoom({
         else if (result.kind === "consent-required") setSpeechConsentPrompt(target.speechConsent);
         else if (result.kind === "consent-refused") setSpeechConsentRefusal(result.refusal);
         else if (result.kind === "failure") setFailure(result.failure);
-        else admit(result.grant, { room: result.room, embedToken: result.embedToken });
+        else admit(result.grant, { room: result.room, ticket: result.ticket });
         setJoining(false);
         return;
       }
@@ -343,8 +342,8 @@ export function useCalVideoRoom({
     knock,
     /** Where the control-token routes go: the room, or a booking call's room once it has joined. */
     room,
-    /** A booking call's embed token, for Cal chat. Null for rooms. */
-    embedToken,
+    /** A booking call's ticket, for Cal chat. Null for standalone rooms. */
+    bookingTicket,
     emailRequired,
     /** The speech-processing checkbox the pre-join must show before the next join; null for none. */
     speechConsentPrompt,
@@ -371,7 +370,7 @@ async function joinBookingCall(
     speechConsent: GuestSpeechConsent | null;
   }
 ): Promise<
-  | { kind: "admitted"; grant: JoinGrant; room: RoomRef; embedToken: string }
+  | { kind: "admitted"; grant: JoinGrant; room: RoomRef; ticket: string }
   | { kind: "email-required" }
   | { kind: "consent-required" }
   | { kind: "consent-refused"; refusal: SpeechConsentRefusal }
@@ -386,8 +385,8 @@ async function joinBookingCall(
   if (admission.kind !== "admitted") return admission;
   const session = await joinBookingSession({
     call,
-    sessionId: admission.sessionId,
-    token: admission.token,
+    roomSlug: admission.roomSlug,
+    ticket: admission.ticket,
     ...(input.speechConsent ? { speechConsent: input.speechConsent } : {}),
   });
   if (session.kind !== "admitted") return session;
@@ -395,6 +394,6 @@ async function joinBookingCall(
     kind: "admitted",
     grant: session.grant,
     room: { origin: call.videoOrigin, slug: session.roomSlug },
-    embedToken: admission.token,
+    ticket: admission.ticket,
   };
 }

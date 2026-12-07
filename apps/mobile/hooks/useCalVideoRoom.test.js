@@ -15,6 +15,8 @@ jest.mock("@/services/cal-video/api", () => ({
 const mockAdmit = jest.fn();
 const mockSessionJoin = jest.fn();
 const mockConsentRoute = jest.fn();
+const mockFetch = jest.fn();
+jest.mock("@/utils/network", () => ({ fetchWithTimeout: (...args) => mockFetch(...args) }));
 jest.mock("@/services/cal-video/booking-api", () => ({
   admitToBooking: (...args) => mockAdmit(...args),
   fetchBookingSpeechConsent: (...args) => mockConsentRoute(...args),
@@ -86,6 +88,7 @@ const BOOKING = {
   requireEmail: false,
 };
 const GRANT = { sessionId: "s1", controlToken: "ct", role: "participant", transport: "loopback" };
+const ADMISSION = { kind: "admitted", ticket: "ticket", roomSlug: "booking-room" };
 
 describe("useCalVideoRoom with a 2.0 booking call", () => {
   beforeEach(() => {
@@ -96,6 +99,7 @@ describe("useCalVideoRoom with a 2.0 booking call", () => {
     mockAdmit.mockReset();
     mockSessionJoin.mockReset();
     mockConsentRoute.mockReset();
+    mockFetch.mockReset();
     mockConsentRoute.mockResolvedValue(null);
   });
 
@@ -138,12 +142,7 @@ describe("useCalVideoRoom with a 2.0 booking call", () => {
 
   test("a failed ask leaves the checkbox to the session join", async () => {
     mockConsentRoute.mockRejectedValue(new Error("offline"));
-    mockAdmit.mockResolvedValue({
-      kind: "admitted",
-      token: "embed",
-      sessionId: "s1",
-      redirectUrl: null,
-    });
+    mockAdmit.mockResolvedValue(ADMISSION);
     mockSessionJoin.mockResolvedValueOnce({ kind: "consent-required" });
     const result = await render({ ...BOOKING, speechConsent: consent });
     await afterTheAsk();
@@ -154,34 +153,63 @@ describe("useCalVideoRoom with a 2.0 booking call", () => {
     expect(result.current.failure).toBeNull();
   });
 
-  test("admits on the web app, joins the session, and learns the booking's room", async () => {
-    mockAdmit.mockResolvedValue({
-      kind: "admitted",
-      token: "embed",
-      sessionId: "s1",
-      redirectUrl: null,
-    });
-    mockSessionJoin.mockResolvedValue({ kind: "admitted", grant: GRANT, roomSlug: "booking-room" });
+  test("exchanges booking admission for a grant and keeps the ticket for chat", async () => {
+    const { admitToBooking, joinBookingSession } = jest.requireActual(
+      "@/services/cal-video/booking-api"
+    );
+    mockAdmit.mockImplementation(admitToBooking);
+    mockSessionJoin.mockImplementation(joinBookingSession);
+    const grant = {
+      ...GRANT,
+      roomId: "r1",
+      participantId: "p1",
+      displayName: "Ana",
+      avatarUrl: null,
+      capabilities: {
+        canRecord: false,
+        canTranscribe: false,
+        canScreenShare: true,
+        canPublishVideo: true,
+        canChat: true,
+        canAdmit: false,
+        canEndForEveryone: false,
+        canRemoveParticipant: false,
+        maxParticipants: 100,
+      },
+      expiresAt: 1,
+      sessionEndsAt: 2,
+    };
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ ticket: "ticket", roomSlug: "booking-room" }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ grant, roomSlug: "booking-room" }) });
     const result = await render();
     expect(result.current.room).toBeNull();
 
     await act(() => result.current.join("Ana"));
 
     expect(mockJoinRoom).not.toHaveBeenCalled();
-    expect(mockAdmit).toHaveBeenCalledWith({
-      call: BOOKING,
-      displayName: "Ana",
-      email: null,
-      accessToken: "oauth",
+    expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
+      `https://app.cal.com/api/video/booking-admission/${BOOKING.bookingUid}`,
+      "https://cal.video/api/rooms/booking-room/ticket-join",
+    ]);
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({
+      method: "POST",
+      credentials: "include",
+      headers: { Authorization: "Bearer oauth" },
+      body: JSON.stringify({ displayName: "Ana" }),
     });
-    expect(mockSessionJoin).toHaveBeenCalledWith({
-      call: BOOKING,
-      sessionId: "s1",
-      token: "embed",
+    expect(mockFetch.mock.calls[1][1]).toMatchObject({
+      method: "POST",
+      credentials: "omit",
+      headers: { Authorization: "Bearer ticket" },
+      body: "{}",
     });
-    expect(result.current.grant).toBe(GRANT);
+    expect(result.current.grant).toEqual(grant);
     expect(result.current.room).toEqual({ origin: "https://cal.video", slug: "booking-room" });
-    expect(result.current.embedToken).toBe("embed");
+    expect(result.current.bookingTicket).toBe("ticket");
     expect(result.current.knock).toEqual({ status: "idle" });
   });
 
@@ -195,12 +223,7 @@ describe("useCalVideoRoom with a 2.0 booking call", () => {
     expect(result.current.grant).toBeNull();
     expect(mockSessionJoin).not.toHaveBeenCalled();
 
-    mockAdmit.mockResolvedValueOnce({
-      kind: "admitted",
-      token: "embed",
-      sessionId: "s1",
-      redirectUrl: null,
-    });
+    mockAdmit.mockResolvedValueOnce(ADMISSION);
     mockSessionJoin.mockResolvedValueOnce({
       kind: "admitted",
       grant: GRANT,
@@ -215,8 +238,7 @@ describe("useCalVideoRoom with a 2.0 booking call", () => {
 
   test("shows the speech-processing checkbox once the call asks, then joins with the tick", async () => {
     const consent = { version: "3.0", helpUrl: "https://example.com/help", captionsOn: true };
-    const admitted = { kind: "admitted", token: "embed", sessionId: "s1", redirectUrl: null };
-    mockAdmit.mockResolvedValue(admitted);
+    mockAdmit.mockResolvedValue(ADMISSION);
     mockSessionJoin.mockResolvedValueOnce({ kind: "consent-required" });
     const result = await render({ ...BOOKING, speechConsent: consent });
     expect(result.current.speechConsentPrompt).toBeNull();
@@ -239,12 +261,7 @@ describe("useCalVideoRoom with a 2.0 booking call", () => {
   });
 
   test("keeps a refused tick's message until the next join", async () => {
-    mockAdmit.mockResolvedValue({
-      kind: "admitted",
-      token: "embed",
-      sessionId: "s1",
-      redirectUrl: null,
-    });
+    mockAdmit.mockResolvedValue(ADMISSION);
     mockSessionJoin.mockResolvedValueOnce({ kind: "consent-refused", refusal: "retry" });
     const result = await render();
 
@@ -273,12 +290,7 @@ describe("useCalVideoRoom with a 2.0 booking call", () => {
     await act(() => result.current.join("Ana"));
     expect(result.current.failure).toBe("needs-web");
 
-    mockAdmit.mockResolvedValueOnce({
-      kind: "admitted",
-      token: "embed",
-      sessionId: "s1",
-      redirectUrl: null,
-    });
+    mockAdmit.mockResolvedValueOnce(ADMISSION);
     mockSessionJoin.mockResolvedValueOnce({ kind: "failure", failure: "full" });
     await act(() => result.current.join("Ana"));
     expect(result.current.failure).toBe("full");
@@ -286,12 +298,7 @@ describe("useCalVideoRoom with a 2.0 booking call", () => {
   });
 
   test("leaving tells the booking's room, with the grant's control token", async () => {
-    mockAdmit.mockResolvedValue({
-      kind: "admitted",
-      token: "embed",
-      sessionId: "s1",
-      redirectUrl: null,
-    });
+    mockAdmit.mockResolvedValue(ADMISSION);
     mockSessionJoin.mockResolvedValue({ kind: "admitted", grant: GRANT, roomSlug: "booking-room" });
     const result = await render();
     await act(() => result.current.join("Ana"));
