@@ -5,18 +5,10 @@ import { Alert, Pressable, ScrollView, Switch, Text, useColorScheme, View } from
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getColors } from "@/constants/colors";
 import { useUpdateSchedule } from "@/hooks/useSchedules";
+import { useHour12 } from "@/hooks/useUserProfile";
 import type { Schedule } from "@/services/calcom";
 import { showErrorAlert, showSilentSuccessAlert } from "@/utils/alerts";
-
-// Convert 24-hour time to 12-hour format with AM/PM
-const formatTime12Hour = (time24: string): string => {
-  const [hours, minutes] = time24.split(":");
-  const hour = parseInt(hours, 10);
-  const min = minutes || "00";
-  const period = hour >= 12 ? "PM" : "AM";
-  const hour12 = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
-  return `${hour12}:${min} ${period}`;
-};
+import { formatTimeOfDay } from "@/utils/date-time-format";
 
 // Parse time string to Date object (for DatePicker)
 const timeStringToDate = (timeStr: string): Date => {
@@ -94,6 +86,7 @@ export const EditAvailabilityOverrideScreen = forwardRef<
 ) {
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
+  const hour12 = useHour12();
   const isDark = colorScheme === "dark";
   const theme = getColors(isDark);
   const backgroundColor = transparentBackground
@@ -151,28 +144,28 @@ export const EditAvailabilityOverrideScreen = forwardRef<
     DateTimePickerAndroid.open({
       value: startTime,
       mode: "time",
-      is24Hour: false,
+      is24Hour: !hour12,
       onChange: (event, date) => {
         if (event.type === "set" && date) {
           setStartTime(date);
         }
       },
     });
-  }, [startTime]);
+  }, [startTime, hour12]);
 
   // Open native Android time picker for end time
   const openEndTimePicker = useCallback(() => {
     DateTimePickerAndroid.open({
       value: endTime,
       mode: "time",
-      is24Hour: false,
+      is24Hour: !hour12,
       onChange: (event, date) => {
         if (event.type === "set" && date) {
           setEndTime(date);
         }
       },
     });
-  }, [endTime]);
+  }, [endTime, hour12]);
 
   const saveOverrides = useCallback(
     (
@@ -437,7 +430,7 @@ export const EditAvailabilityOverrideScreen = forwardRef<
               <Pressable onPress={openStartTimePicker} className="flex-1">
                 <Text className="mb-1 text-[13px] text-[#A3A3A3]">Start Time</Text>
                 <Text className={`text-[17px] ${isDark ? "text-white" : "text-black"}`}>
-                  {formatTime12Hour(dateToTimeString(startTime))}
+                  {formatTimeOfDay(dateToTimeString(startTime), hour12)}
                 </Text>
               </Pressable>
 
@@ -446,7 +439,7 @@ export const EditAvailabilityOverrideScreen = forwardRef<
               <Pressable onPress={openEndTimePicker} className="flex-1">
                 <Text className="mb-1 text-[13px] text-[#A3A3A3]">End Time</Text>
                 <Text className={`text-[17px] ${isDark ? "text-white" : "text-black"}`}>
-                  {formatTime12Hour(dateToTimeString(endTime))}
+                  {formatTimeOfDay(dateToTimeString(endTime), hour12)}
                 </Text>
               </Pressable>
             </View>
@@ -491,8 +484,8 @@ export const EditAvailabilityOverrideScreen = forwardRef<
                     <Text className="text-[13px] text-[#FF3B30]">Unavailable</Text>
                   ) : (
                     <Text className="text-[13px] text-[#A3A3A3]">
-                      {formatTime12Hour(normalizeTimeString(override.startTime ?? "00:00"))} –{" "}
-                      {formatTime12Hour(normalizeTimeString(override.endTime ?? "00:00"))}
+                      {formatTimeOfDay(normalizeTimeString(override.startTime ?? "00:00"), hour12)}{" "}
+                      – {formatTimeOfDay(normalizeTimeString(override.endTime ?? "00:00"), hour12)}
                     </Text>
                   )}
                 </View>

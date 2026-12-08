@@ -4,8 +4,10 @@ import { ScrollView, Text, useColorScheme, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppPressable } from "@/components/AppPressable";
 import { getColors } from "@/constants/colors";
+import { useHour12 } from "@/hooks/useUserProfile";
 import type { Schedule } from "@/services/calcom";
 import type { ScheduleAvailability } from "@/services/types";
+import { formatTimeOfDay } from "@/utils/date-time-format";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -18,17 +20,6 @@ const DAY_NAME_TO_NUMBER: Record<string, number> = {
   Thursday: 4,
   Friday: 5,
   Saturday: 6,
-};
-
-// Convert 24-hour time to 12-hour format with AM/PM
-const formatTime12Hour = (time24: string): string => {
-  const [hours, minutes] = time24.split(":");
-  const hour = parseInt(hours, 10);
-  const min = minutes || "00";
-  const period = hour >= 12 ? "PM" : "AM";
-  const hour12 = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
-  const hour12Padded = hour12.toString().padStart(2, "0");
-  return `${hour12Padded}:${min} ${period}`;
 };
 
 // Parse availability from schedule
@@ -92,6 +83,7 @@ export const EditAvailabilityHoursScreen = forwardRef<unknown, EditAvailabilityH
   ) {
     const insets = useSafeAreaInsets();
     const colorScheme = useColorScheme();
+    const hour12 = useHour12();
     const isDark = colorScheme === "dark";
     const theme = getColors(isDark);
     const backgroundColor = transparentBackground
@@ -172,7 +164,8 @@ export const EditAvailabilityHoursScreen = forwardRef<unknown, EditAvailabilityH
                         key={`${slotIndex}-${slot.startTime}`}
                         className={`text-[15px] text-[#A3A3A3] ${slotIndex > 0 ? "mt-0.5" : ""}`}
                       >
-                        {formatTime12Hour(slot.startTime)} – {formatTime12Hour(slot.endTime)}
+                        {formatTimeOfDay(slot.startTime, hour12)} –{" "}
+                        {formatTimeOfDay(slot.endTime, hour12)}
                       </Text>
                     ))
                   ) : (
