@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { EditAvailabilityDayScreenHandle } from "@/components/screens/EditAvailabilityDayScreen.ios";
 import EditAvailabilityDayScreenComponent from "@/components/screens/EditAvailabilityDayScreen.ios";
 import { getColors } from "@/constants/colors";
-import { CalComAPIService, type Schedule } from "@/services/calcom";
+import { useScheduleForEdit } from "@/hooks/useSchedules";
 import { showErrorAlert } from "@/utils/alerts";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -28,8 +28,8 @@ export default function EditAvailabilityDayIOS() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
   const theme = getColors(isDark);
-  const [schedule, setSchedule] = useState<Schedule | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Read from the query cache when the schedule screen loaded it recently.
+  const { data: schedule, isLoading, isError } = useScheduleForEdit(id ? Number(id) : undefined);
   const [isSaving, setIsSaving] = useState(false);
 
   const screenRef = useRef<EditAvailabilityDayScreenHandle>(null);
@@ -38,21 +38,14 @@ export default function EditAvailabilityDayIOS() {
   const dayName = DAYS[dayIndex] || "Day";
 
   useEffect(() => {
-    if (id) {
-      setIsLoading(true);
-      CalComAPIService.getScheduleById(Number(id))
-        .then(setSchedule)
-        .catch(() => {
-          showErrorAlert("Error", "Failed to load schedule details");
-          router.back();
-        })
-        .finally(() => setIsLoading(false));
-    } else {
-      setIsLoading(false);
+    if (!id) {
       showErrorAlert("Error", "Schedule ID is missing");
       router.back();
+    } else if (isError) {
+      showErrorAlert("Error", "Failed to load schedule details");
+      router.back();
     }
-  }, [id, router]);
+  }, [id, isError, router]);
 
   const handleSave = useCallback(() => {
     screenRef.current?.submit();
@@ -125,7 +118,7 @@ export default function EditAvailabilityDayIOS() {
         ) : (
           <EditAvailabilityDayScreenComponent
             ref={screenRef}
-            schedule={schedule}
+            schedule={schedule ?? null}
             dayIndex={dayIndex}
             onSuccess={handleSuccess}
             onSavingChange={setIsSaving}

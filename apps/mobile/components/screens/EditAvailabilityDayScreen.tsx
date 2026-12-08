@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import {
   Alert,
   Platform,
@@ -257,8 +257,11 @@ export const EditAvailabilityDayScreen = forwardRef<
   );
 
   // Initialize from schedule
+  // Seed the form once: later cache writes (optimistic save, rollback) must not reset edits.
+  const hasSeededRef = useRef(false);
   useEffect(() => {
-    if (schedule) {
+    if (schedule && !hasSeededRef.current) {
+      hasSeededRef.current = true;
       const daySlots = parseAvailabilityForDay(schedule, dayIndex);
       if (daySlots.length > 0) {
         setIsEnabled(true);

@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Alert, Pressable, ScrollView, Switch, Text, useColorScheme, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getColors } from "@/constants/colors";
@@ -113,10 +113,13 @@ export const EditAvailabilityOverrideScreen = forwardRef<
   const [endTime, setEndTime] = useState<Date>(timeStringToDate("17:00"));
 
   // Initialize from existing override if editing
+  // Seed the form once: later cache writes (optimistic save, rollback) must not reset edits.
+  const hasSeededRef = useRef(false);
   useEffect(() => {
-    if (schedule && isEditing && schedule.overrides) {
+    if (!hasSeededRef.current && schedule && isEditing && schedule.overrides) {
       const override = schedule.overrides[overrideIndex];
       if (override) {
+        hasSeededRef.current = true;
         setSelectedDate(dateStringToDate(override.date ?? ""));
         // Normalize time strings to HH:mm (API may return HH:mm:ss)
         const start = normalizeTimeString(override.startTime ?? "00:00");
