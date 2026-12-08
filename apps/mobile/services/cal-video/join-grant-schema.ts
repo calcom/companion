@@ -56,6 +56,7 @@ const sfuJoinGrantSchema = z.discriminatedUnion("provider", [
       meetingId: z.string().min(1),
       authToken: z.string().min(1),
       hostPresetName: z.string().min(1),
+      connectionReadyKey: z.base64().length(44).optional(),
       videoQuality: z.enum(["qvga", "vga", "hd", "fhd", "uhd"]).optional(),
     }),
   }),
