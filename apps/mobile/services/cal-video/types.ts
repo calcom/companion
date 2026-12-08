@@ -183,6 +183,8 @@ export interface CallState {
   capabilities: GrantedCapabilities;
   /** The one participant the SFU nominates to feature, or `null`. */
   dominantSpeakerId: string | null;
+  /** The remote speaker with enough sustained activity to take the stage. */
+  followedSpeakerId: string | null;
   localConnection: LocalConnectionQuality | null;
   cameraFacing: CameraFacing | null;
   error: CallError | null;
@@ -329,6 +331,7 @@ export function initialCallState(capabilities: GrantedCapabilities): CallState {
     participants: [],
     capabilities,
     dominantSpeakerId: null,
+    followedSpeakerId: null,
     localConnection: null,
     cameraFacing: "front",
     error: null,

@@ -282,7 +282,7 @@ export function VideoCallScreen({
     choice: layoutChoice,
     participants: state.participants,
     pinnedIds,
-    dominantSpeakerId: state.dominantSpeakerId,
+    dominantSpeakerId: state.followedSpeakerId,
     previousSpeakerId: lastSpeakerId,
   });
   const stagedSpeakerId = layout.staged?.kind === "speaker" ? layout.staged.participant.id : null;
