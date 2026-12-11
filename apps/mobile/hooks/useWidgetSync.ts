@@ -15,6 +15,9 @@ import {
   updateWidgetBookings,
 } from "@/utils/widgetStorage";
 
+const iosWidgetBackgroundTask: typeof import("@/widgets/ios-widget-background-task") | undefined =
+  Platform.OS === "ios" ? require("@/widgets/ios-widget-background-task") : undefined;
+
 export function useWidgetSync() {
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuth();
@@ -105,11 +108,9 @@ export function useWidgetSync() {
 
     syncBookingsToWidget(Platform.OS === "ios");
 
-    if (Platform.OS === "ios") {
-      import("@/widgets/ios-widget-background-task")
-        .then(({ registerIOSWidgetRefresh }) => registerIOSWidgetRefresh())
-        .catch(() => console.warn("Failed to register iOS widget refresh"));
-    }
+    iosWidgetBackgroundTask
+      ?.registerIOSWidgetRefresh()
+      .catch(() => console.warn("Failed to register iOS widget refresh"));
     const cleanupWidget =
       Platform.OS === "ios" ? undefined : setupWidgetRefreshOnAppStateChange(syncBookingsToWidget);
     // Live Activities can only start in the foreground, so re-sync when the app comes back.
