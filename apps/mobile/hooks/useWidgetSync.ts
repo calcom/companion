@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { CACHE_CONFIG, queryKeys } from "@/config/cache.config";
 import { useAuth } from "@/contexts/AuthContext";
 import { type Booking, CalComAPIService } from "@/services/calcom";
@@ -24,60 +24,69 @@ export function useWidgetSync() {
   const resyncRef = useRef<() => Promise<void>>(async () => {});
   const liveActivityOptions = useRef({ resync: () => resyncRef.current() }).current;
 
-  const syncBookingsToWidget = useCallback(async () => {
-    if (Platform.OS === "web") {
-      return;
-    }
-
-    // Try to get cached bookings from any of the common query keys used in the app
-    // The app uses different filter combinations, so we check multiple keys
-    const possibleFilters = [
-      { status: ["upcoming"], limit: 50 },
-      { status: ["upcoming"] },
-      { status: ["upcoming", "unconfirmed"] },
-      {},
-    ];
-
-    // Skip lists older than the bookings stale time: on cold start the cache holds the snapshot
-    // the persister restored (up to 24 h old), which may still list cancelled calls.
-    const freshSince = Date.now() - CACHE_CONFIG.bookings.staleTime;
-    let cachedBookings: Booking[] | undefined;
-    for (const filters of possibleFilters) {
-      const queryKey = queryKeys.bookings.list(filters);
-      const cached = queryClient.getQueryData<Booking[]>(queryKey);
-      const updatedAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
-      if (cached !== undefined && cached.length > 0 && updatedAt >= freshSince) {
-        cachedBookings = cached;
-        break;
+  const syncBookingsToWidget = useCallback(
+    async (forceFetch = false) => {
+      if (
+        Platform.OS === "web" ||
+        (Platform.OS === "ios" && AppState.currentState === "background")
+      ) {
+        return;
       }
-    }
+      const generation = CalComAPIService.getAuthGeneration();
 
-    if (cachedBookings !== undefined && cachedBookings.length > 0) {
-      try {
-        const upcomingBookings = getBookingsNotEnded(cachedBookings);
+      // Try to get cached bookings from any of the common query keys used in the app
+      // The app uses different filter combinations, so we check multiple keys
+      const possibleFilters = [
+        { status: ["upcoming"], limit: 50 },
+        { status: ["upcoming"] },
+        { status: ["upcoming", "unconfirmed"] },
+        {},
+      ];
 
-        await updateWidgetBookings(upcomingBookings);
-        await syncNextCallLiveActivity(upcomingBookings, liveActivityOptions);
-      } catch (error) {
-        console.warn("Failed to sync cached bookings to widget:", error);
+      // Skip lists older than the bookings stale time: on cold start the cache holds the snapshot
+      // the persister restored (up to 24 h old), which may still list cancelled calls.
+      const freshSince = Date.now() - CACHE_CONFIG.bookings.staleTime;
+      let cachedBookings: Booking[] | undefined;
+      for (const filters of possibleFilters) {
+        if (forceFetch) break;
+        const queryKey = queryKeys.bookings.list(filters);
+        const cached = queryClient.getQueryData<Booking[]>(queryKey);
+        const updatedAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
+        if (cached !== undefined && cached.length > 0 && updatedAt >= freshSince) {
+          cachedBookings = cached;
+          break;
+        }
       }
-    } else {
-      // No cached data found, fetch from API
-      try {
-        const bookings = await CalComAPIService.getBookings({
-          status: ["upcoming"],
-          limit: 10,
-        });
 
-        const upcomingBookings = getBookingsNotEnded(bookings);
+      if (cachedBookings !== undefined && cachedBookings.length > 0) {
+        try {
+          const upcomingBookings = getBookingsNotEnded(cachedBookings);
 
-        await updateWidgetBookings(upcomingBookings);
-        await syncNextCallLiveActivity(upcomingBookings, liveActivityOptions);
-      } catch (error) {
-        console.warn("Failed to fetch and sync bookings to widget:", error);
+          await updateWidgetBookings(upcomingBookings);
+          await syncNextCallLiveActivity(upcomingBookings, liveActivityOptions);
+        } catch (error) {
+          console.warn("Failed to sync cached bookings to widget:", error);
+        }
+      } else {
+        // No cached data found, fetch from API
+        try {
+          const bookings = await CalComAPIService.getBookings({
+            status: ["upcoming"],
+            limit: 10,
+          });
+          if (generation !== CalComAPIService.getAuthGeneration()) return;
+
+          const upcomingBookings = getBookingsNotEnded(bookings);
+
+          await updateWidgetBookings(upcomingBookings);
+          await syncNextCallLiveActivity(upcomingBookings, liveActivityOptions);
+        } catch (error) {
+          console.warn("Failed to fetch and sync bookings to widget:", error);
+        }
       }
-    }
-  }, [queryClient, liveActivityOptions]);
+    },
+    [queryClient, liveActivityOptions]
+  );
 
   useEffect(() => {
     resyncRef.current = syncBookingsToWidget;
@@ -94,11 +103,17 @@ export function useWidgetSync() {
       return;
     }
 
-    syncBookingsToWidget();
+    syncBookingsToWidget(Platform.OS === "ios");
 
-    const cleanupWidget = setupWidgetRefreshOnAppStateChange(syncBookingsToWidget);
+    if (Platform.OS === "ios") {
+      import("@/widgets/ios-widget-background-task")
+        .then(({ registerIOSWidgetRefresh }) => registerIOSWidgetRefresh())
+        .catch(() => console.warn("Failed to register iOS widget refresh"));
+    }
+    const cleanupWidget =
+      Platform.OS === "ios" ? undefined : setupWidgetRefreshOnAppStateChange(syncBookingsToWidget);
     // Live Activities can only start in the foreground, so re-sync when the app comes back.
-    const cleanupLiveActivity = setupNextCallLiveActivityRefresh(syncBookingsToWidget);
+    const cleanupLiveActivity = setupNextCallLiveActivityRefresh(() => syncBookingsToWidget(true));
 
     // Re-plan whenever a bookings list lands (refetch, cancel/reschedule invalidation), so a
     // cancelled or moved call does not keep its Live Activity until the next app state change.
@@ -116,7 +131,7 @@ export function useWidgetSync() {
     });
 
     return () => {
-      cleanupWidget();
+      cleanupWidget?.();
       cleanupLiveActivity();
       unsubscribeCache();
       if (pendingSync !== null) clearTimeout(pendingSync);
