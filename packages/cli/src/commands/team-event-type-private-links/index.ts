@@ -1,1 +1,0 @@
-export { registerTeamEventTypePrivateLinksCommand } from "./command";

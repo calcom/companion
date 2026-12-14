@@ -1,1 +1,0 @@
-export { registerSelectedCalendarsCommand } from "./command";

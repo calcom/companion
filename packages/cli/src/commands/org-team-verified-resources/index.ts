@@ -1,1 +1,0 @@
-export { registerOrgTeamVerifiedResourcesCommand } from "./command";

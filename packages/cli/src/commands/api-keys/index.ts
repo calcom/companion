@@ -1,1 +1,0 @@
-export { registerApiKeysCommand } from "./command";

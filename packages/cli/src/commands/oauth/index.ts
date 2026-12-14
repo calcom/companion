@@ -1,1 +1,0 @@
-export { registerOAuthCommand } from "./command";

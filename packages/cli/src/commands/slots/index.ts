@@ -1,1 +1,0 @@
-export { registerSlotsCommand } from "./command";

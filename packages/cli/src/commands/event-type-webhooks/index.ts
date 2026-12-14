@@ -1,1 +1,0 @@
-export { registerEventTypeWebhooksCommand } from "./command";

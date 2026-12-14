@@ -1,1 +1,0 @@
-export { registerTeamEventTypesCommand } from "./command";
