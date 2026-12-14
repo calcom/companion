@@ -1,14 +1,12 @@
 # Companion Development Guide for AI Agents
 
-Companion is a Bun-based monorepo for Cal.com's mobile app, browser extension and
-CLI. This file is the main entry point for AI agents working in this repo.
+Companion is a Bun-based monorepo for Cal.com's mobile app and CLI. This file is the main entry point for AI agents working in this repo.
 
 ## Repo Areas
 
 | Path | What it is |
 |------|------------|
 | `apps/mobile` | Expo (React Native) mobile app for iOS/Android. |
-| `apps/extension` | WXT-based browser extension. |
 | `packages/cli` | Command-line interface for Cal.com API interactions. |
 
 ## Tooling

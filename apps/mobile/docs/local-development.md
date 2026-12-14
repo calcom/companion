@@ -62,10 +62,10 @@ Run commands from the Companion repo root unless a step says otherwise.
    npx eas-cli@latest env:list --environment production --include-sensitive
    ```
 
-   Keep the values in `apps/mobile/.env.local`, not the root `.env`. The root
-   `.env.example` documents browser-extension redirects; those are not the
-   native app's redirect URI. Never commit env files or paste their contents
-   into a PR.
+   Keep the values in `apps/mobile/.env.local`, not the root `.env`. The
+   per-browser redirects in `apps/mobile/.env.example` are for the browser
+   extension, not the native app. Never commit env files or paste their
+   contents into a PR.
 3. **Run the app** from the repo root:
 
    ```sh
