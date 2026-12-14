@@ -17,12 +17,10 @@
       "!**/node_modules",
       "!**/.expo",
       "!**/dist",
-      "!**/.output",
       "!**/*.d.ts",
       "!**/bun.lock",
       "!**/android",
       "!**/ios",
-      "!**/safari-extension",
       "!apps/mobile/vendor"
     ]
   },
@@ -76,13 +74,5 @@
         "organizeImports": "on"
       }
     }
-  },
-  "overrides": [
-    {
-      "includes": ["apps/extension/**/*.ts", "apps/extension/**/*.tsx"],
-      "javascript": {
-        "globals": ["chrome", "browser"]
-      }
-    }
-  ]
+  }
 }

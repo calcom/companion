@@ -36,7 +36,6 @@ yarn-error.*
 # macOS
 .DS_Store
 *.pem
-safari-extension/
 
 # local env files
 .env*.local
@@ -44,8 +43,6 @@ safari-extension/
 apps/mobile/.env
 apps/mobile/.env*.local
 apps/mobile/google-services.json
-apps/extension/.env
-apps/extension/.env*.local
 
 # typescript
 *.tsbuildinfo
@@ -53,18 +50,6 @@ apps/extension/.env*.local
 # generated native folders
 apps/mobile/ios/
 apps/mobile/android/
-
-# WXT Chrome Extension build outputs
-.output/
-.wxt/
-dev/
-apps/extension/.output/
-apps/extension/.wxt/
-apps/extension/dev/
-
-# Extension builds (generated at build time)
-*.zip
-apps/extension/*.zip
 
 # IDE
 .vscode/

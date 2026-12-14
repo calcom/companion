@@ -17,7 +17,7 @@
 
 ---
 
-Cal.com Companion lets you manage your [Cal.com](https://cal.com) schedule from anywhere. It ships as a **mobile app** (iOS & Android), a set of **browser extensions** (Chrome, Firefox, Safari, Edge), and **home-screen widgets** — all from a single codebase.
+Cal.com Companion lets you manage your [Cal.com](https://cal.com) schedule from anywhere. It ships as a **mobile app** (iOS & Android) with **home-screen widgets**, and a set of **browser extensions** (Chrome, Firefox, Safari, Edge) that frame its web build. The extensions are no longer developed in this repository.
 
 ## Mobile App
 
@@ -42,23 +42,12 @@ calcom login    # Authenticate with Cal.com
 calcom --help   # View all available commands
 ```
 
-## Browser Extensions
-
-A cross-browser extension built with [WXT](https://wxt.dev) that brings Cal.com into the pages you already use.
-
-- **Sidebar** — Click the Cal.com icon in your browser toolbar to open a sidebar with your full bookings, event types, and availability
-- **Gmail integration** — A Cal.com button appears in the Gmail compose toolbar so you can insert a scheduling link directly into an email
-- **LinkedIn integration** — A Cal.com button is injected into the LinkedIn messaging composer for quick link sharing
-- **Google Calendar no-show** — Adds a "No Show" toggle next to attendees in Google Calendar event popups for Cal.com bookings
-- **Supported browsers** — Chrome, Brave, Firefox, Safari, and Microsoft Edge
-
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
 | Mobile app | [Expo](https://expo.dev) (React Native) with [Expo Router](https://docs.expo.dev/router/introduction/) |
 | Styling | [NativeWind](https://www.nativewind.dev/) (Tailwind CSS for React Native) |
-| Browser extension | [WXT](https://wxt.dev) (next-gen web extension framework) |
 | CLI | [Commander.js](https://github.com/tj/commander.js) with auto-generated API client |
 | Data fetching | [TanStack Query](https://tanstack.com/query) with persistent cache |
 | iOS widget | SwiftUI + WidgetKit |
@@ -83,14 +72,7 @@ bun install
 
 For the mobile app, follow [Running the iOS app in the Simulator](apps/mobile/docs/local-development.md)
 to pull the production OAuth configuration into `apps/mobile/.env.local`, or
-configure a local Cal.com instance. The root `.env` alone does not configure Expo.
-
-For browser-extension configuration, copy the example env file and fill in your
-Cal.com OAuth credentials:
-
-```sh
-cp .env.example .env
-```
+configure a local Cal.com instance.
 
 ### Run the mobile app
 
@@ -113,32 +95,11 @@ bun run mobile:android
 bun run mobile:web
 ```
 
-### Run the browser extension
-
-```sh
-# Dev mode (Chrome, hot reload)
-bun run ext
-
-# Build the default extension target
-bun run ext:build
-
-# Build all browsers
-bun run ext:build:all
-```
-
-Production builds (for store submission) use the `:prod` variants which point to `https://companion.cal.com`:
-
-```sh
-bun run ext:build:prod
-bun run ext:zip:prod
-```
-
 ## Project Structure
 
 ```
 ├── apps/
-│   ├── mobile/           # Expo mobile app, native widgets, and mobile services
-│   └── extension/        # Browser extension source (WXT)
+│   └── mobile/           # Expo mobile app, native widgets, and mobile services
 ├── packages/
 │   └── cli/              # Cal.com CLI (@calcom/cli)
 ├── package.json          # Root workspace scripts
@@ -160,13 +121,6 @@ bun run ext:zip:prod
 | `bun run mobile:e2e:check` | Validate Maestro e2e flow files |
 | `bun run mobile:e2e:ios` | Run Maestro e2e flows on iOS |
 | `bun run mobile:e2e:android` | Run Maestro e2e flows on Android |
-| `bun run ext` | Start extension dev server (WXT) |
-| `bun run ext:build` | Build the default extension target |
-| `bun run ext:build:prod` | Build the default extension target for store submission |
-| `bun run ext:zip` | Package the default extension target |
-| `bun run ext:zip:prod` | Package the default extension target for store submission |
-| `bun run ext:build:all` | Build all configured extension browser targets |
-| `bun run ext:build:all:prod` | Build all configured extension targets for store submission |
 | `bun run typecheck` | Type-check every workspace that exposes a `typecheck` script |
 | `bun run lint` | Lint with Biome |
 | `bun run lint:react-compiler` | Run the mobile React Compiler lint |

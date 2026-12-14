@@ -225,13 +225,3 @@ jobs:
           CI: true
         working-directory: apps/mobile
         run: bunx expo export --platform web
-
-      - name: Cache extension build
-        uses: actions/cache@v4
-        id: cache-ext-build
-        with:
-          path: apps/extension/.output
-          key: ext-build-${{ hashFiles('bun.lock') }}-${{ hashFiles('apps/extension/**') }}
-      - name: Build browser extension
-        if: steps.cache-ext-build.outputs.cache-hit != 'true'
-        run: bun run ext:build
