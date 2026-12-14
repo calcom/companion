@@ -181,7 +181,6 @@ The main bug to look for is **a second header or duplicate buttons.** Each page 
 | H5 | Edit event | `EditCalEventScreen.tsx` | Edit, then leave without saving | There's one header with working buttons, and the Unsaved changes alert appears as in E6 | |
 | H6 | Modals | `add-guests.tsx`, `edit-location.tsx`, `mark-no-show.tsx`, `meeting-session-details.tsx`, `reschedule.tsx`, `view-recordings.tsx` | Open each one | The custom header works, with no duplicate buttons | |
 | H7 | Theme | `app/_layout.tsx` | Switch light and dark mode | Colours follow the mode | |
-| H8 | Extension | `apps/extension/package.json` | Load the extension and sign in | It opens, signs in and loads bookings on React 19.2.3 | |
 
 ## I. Not edited, but changed by the SDK
 
