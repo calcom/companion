@@ -2,5 +2,5 @@ key: smoke/events
 name: Smoke | Events tab loads
 description: Matrix row E1.
 instructions: |
-  Open the Events tab and wait for it to finish loading. The test account has no events.
-  Verify that the header is an "Events" title on iOS, or the shared Cal.com header on Android, and that the page shows the "Host your first event" empty state with a "New event" button and no error message.
+  Open the Events tab and wait for it to finish loading.
+  Verify that the header is an "Events" title on iOS, or the shared Cal.com header on Android, and that the page loads with no error message: either showing the "Host your first event" empty state with a "New event" button when no events exist, or listing events if another suite is running concurrently on the same account.
