@@ -1,16 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Text, TouchableOpacity, useColorScheme, View } from "react-native";
 import type { Schedule } from "@/hooks";
-
-// Convert 24-hour time to 12-hour format with AM/PM
-const formatTime12Hour = (time24: string): string => {
-  const [hours, minutes] = time24.split(":");
-  const hour = parseInt(hours, 10);
-  const min = minutes || "00";
-  const period = hour >= 12 ? "PM" : "AM";
-  const hour12 = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
-  return `${hour12}:${min} ${period}`;
-};
+import { useHour12 } from "@/hooks/useUserProfile";
+import { formatTimeOfDay } from "@/utils/date-time-format";
 
 interface ScheduleNameProps {
   name: string;
@@ -45,6 +37,7 @@ interface AvailabilitySlotsProps {
 
 export function AvailabilitySlots({ availability, scheduleId }: AvailabilitySlotsProps) {
   const colorScheme = useColorScheme();
+  const hour12 = useHour12();
   const isDark = colorScheme === "dark";
   const textColor = isDark ? "#A3A3A3" : "#666666";
 
@@ -68,8 +61,8 @@ export function AvailabilitySlots({ availability, scheduleId }: AvailabilitySlot
           className={slotIndex > 0 ? "mt-1" : ""}
         >
           <Text style={{ color: textColor }} className="text-sm" numberOfLines={1}>
-            {slot.days.join(", ")} {formatTime12Hour(slot.startTime)} -{" "}
-            {formatTime12Hour(slot.endTime)}
+            {slot.days.join(", ")} {formatTimeOfDay(slot.startTime, hour12)} -{" "}
+            {formatTimeOfDay(slot.endTime, hour12)}
           </Text>
         </View>
       ))}

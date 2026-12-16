@@ -15,8 +15,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppPressable } from "@/components/AppPressable";
 import { FullScreenModal } from "@/components/FullScreenModal";
 import { useUpdateSchedule } from "@/hooks/useSchedules";
+import { useHour12 } from "@/hooks/useUserProfile";
 import type { Schedule } from "@/services/calcom";
 import { showErrorAlert, showSilentSuccessAlert } from "@/utils/alerts";
+import { formatTimeOfDay } from "@/utils/date-time-format";
 import { shadows } from "@/utils/shadows";
 
 // Generate time options (15-minute intervals)
@@ -33,16 +35,6 @@ const generateTimeOptions = () => {
 };
 
 const TIME_OPTIONS = generateTimeOptions();
-
-// Convert 24-hour time to 12-hour format with AM/PM
-const formatTime12Hour = (time24: string): string => {
-  const [hours, minutes] = time24.split(":");
-  const hour = parseInt(hours, 10);
-  const min = minutes || "00";
-  const period = hour >= 12 ? "PM" : "AM";
-  const hour12 = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
-  return `${hour12}:${min} ${period}`;
-};
 
 // Format date for display
 const formatDateForDisplay = (dateStr: string): string => {
@@ -78,6 +70,7 @@ export const EditAvailabilityOverrideScreen = forwardRef<
 ) {
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
+  const hour12 = useHour12();
   const isDark = colorScheme === "dark";
 
   // Use mutation hook for cache-synchronized updates
@@ -126,7 +119,7 @@ export const EditAvailabilityOverrideScreen = forwardRef<
                         : "font-medium text-gray-900 dark:text-white"
                     }`}
                   >
-                    {formatTime12Hour(time)}
+                    {formatTimeOfDay(time, hour12)}
                   </Text>
                   {isSelected && (
                     <View className="rounded-full bg-[#007AFF] p-1.5">
@@ -426,7 +419,7 @@ export const EditAvailabilityOverrideScreen = forwardRef<
                 >
                   <Text className="text-[13px] text-gray-500 dark:text-[#A3A3A3]">Start Time</Text>
                   <Text className="text-[17px] text-black dark:text-white">
-                    {formatTime12Hour(startTime)}
+                    {formatTimeOfDay(startTime, hour12)}
                   </Text>
                 </AppPressable>
               )}
@@ -458,7 +451,7 @@ export const EditAvailabilityOverrideScreen = forwardRef<
                 >
                   <Text className="text-[13px] text-gray-500 dark:text-[#A3A3A3]">End Time</Text>
                   <Text className="text-[17px] text-black dark:text-white">
-                    {formatTime12Hour(endTime)}
+                    {formatTimeOfDay(endTime, hour12)}
                   </Text>
                 </AppPressable>
               )}
@@ -490,8 +483,8 @@ export const EditAvailabilityOverrideScreen = forwardRef<
                       </Text>
                     ) : (
                       <Text className="mt-0.5 text-[13px] text-gray-500 dark:text-[#A3A3A3]">
-                        {formatTime12Hour(override.startTime ?? "00:00")} –{" "}
-                        {formatTime12Hour(override.endTime ?? "00:00")}
+                        {formatTimeOfDay(override.startTime ?? "00:00", hour12)} –{" "}
+                        {formatTimeOfDay(override.endTime ?? "00:00", hour12)}
                       </Text>
                     )}
                   </View>

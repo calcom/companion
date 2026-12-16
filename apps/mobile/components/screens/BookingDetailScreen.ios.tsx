@@ -17,6 +17,7 @@ import { RichText } from "@/components/RichText";
 import { BookingDetailRequestActions } from "@/components/screens/BookingDetailRequestActions";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCancelBooking, useConfirmBooking, useDeclineBooking } from "@/hooks/useBookings";
+import { useHour12 } from "@/hooks/useUserProfile";
 import type { Booking } from "@/services/calcom";
 import { showErrorAlert, showSuccessAlert } from "@/utils/alerts";
 import { getBookingPaymentStatus } from "@/utils/booking-payment-status";
@@ -25,6 +26,7 @@ import {
   isBookingRequestPending,
 } from "@/utils/booking-request-actions";
 import { getGuestsNotInAttendees } from "@/utils/bookings-utils";
+import { formatTime as formatClockTime } from "@/utils/date-time-format";
 import { getPlainLocation } from "@/utils/meetings-utils";
 import { richTextToClipboardText } from "@/utils/rich-text";
 
@@ -64,7 +66,11 @@ const formatDateCalendarStyle = (dateString: string): string => {
 };
 
 // Format time for iOS Calendar style: "11:30 AM - 12 PM"
-const formatTimeCalendarStyle = (startDateString: string, endDateString: string): string => {
+const formatTimeCalendarStyle = (
+  startDateString: string,
+  endDateString: string,
+  hour12 = true
+): string => {
   if (!startDateString || !endDateString) return "";
   const startDate = new Date(startDateString);
   const endDate = new Date(endDateString);
@@ -73,12 +79,13 @@ const formatTimeCalendarStyle = (startDateString: string, endDateString: string)
   const formatTime = (date: Date): string => {
     const hours = date.getHours();
     const minutes = date.getMinutes();
+    if (!hour12) return formatClockTime(date, { hour12 });
     const period = hours >= 12 ? "PM" : "AM";
-    const hour12 = hours === 0 ? 12 : hours > 12 ? hours - 12 : hours;
+    const displayHour = hours === 0 ? 12 : hours > 12 ? hours - 12 : hours;
     if (minutes === 0) {
-      return `${hour12} ${period}`;
+      return `${displayHour} ${period}`;
     }
-    return `${hour12}:${minutes.toString().padStart(2, "0")} ${period}`;
+    return `${displayHour}:${minutes.toString().padStart(2, "0")} ${period}`;
   };
 
   return `${formatTime(startDate)} – ${formatTime(endDate)}`;
@@ -154,6 +161,7 @@ export function BookingDetailScreen({
   const { userInfo } = useAuth();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
+  const hour12 = useHour12();
   const isDark = colorScheme === "dark";
 
   const colors = {
@@ -422,7 +430,7 @@ export function BookingDetailScreen({
   const startTime = booking.start || booking.startTime || "";
   const endTime = booking.end || booking.endTime || "";
   const dateFormatted = formatDateCalendarStyle(startTime);
-  const timeFormatted = formatTimeCalendarStyle(startTime, endTime);
+  const timeFormatted = formatTimeCalendarStyle(startTime, endTime, hour12);
   const isRecurring =
     booking.recurringEventId || (booking as { recurringBookingUid?: string }).recurringBookingUid;
 

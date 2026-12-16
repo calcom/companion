@@ -21,9 +21,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppPressable } from "@/components/AppPressable";
 import { useRescheduleBooking } from "@/hooks/useBookings";
+import { useHour12 } from "@/hooks/useUserProfile";
 import type { Booking } from "@/services/calcom";
 import { showErrorAlert, showSilentSuccessAlert } from "@/utils/alerts";
 import { getBookingStartTime } from "@/utils/bookings-utils";
+import { formatTime } from "@/utils/date-time-format";
 import { safeLogError, safeLogInfo } from "@/utils/safeLogger";
 
 export interface RescheduleScreenProps {
@@ -37,20 +39,12 @@ export interface RescheduleScreenHandle {
   submit: () => void;
 }
 
-// Format time in 12-hour format
-function formatTime12Hour(date: Date): string {
-  const hours = date.getHours();
-  const minutes = date.getMinutes();
-  const ampm = hours >= 12 ? "PM" : "AM";
-  const displayHours = hours % 12 || 12;
-  return `${displayHours}:${String(minutes).padStart(2, "0")} ${ampm}`;
-}
-
 export const RescheduleScreen = forwardRef<RescheduleScreenHandle, RescheduleScreenProps>(
   function RescheduleScreen({ booking, onSuccess, onSavingChange, useNativeHeader = false }, ref) {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const colorScheme = useColorScheme();
+    const hour12 = useHour12();
     const isDark = colorScheme === "dark";
 
     const colors = {
@@ -137,7 +131,7 @@ export const RescheduleScreen = forwardRef<RescheduleScreenHandle, RescheduleScr
       DateTimePickerAndroid.open({
         value: selectedDateTime,
         mode: "time",
-        is24Hour: false, // Match current 12-hour format
+        is24Hour: !hour12,
         onChange: (event, date) => {
           if (event.type === "set" && date) {
             // Preserve the current date when changing time
@@ -148,7 +142,7 @@ export const RescheduleScreen = forwardRef<RescheduleScreenHandle, RescheduleScr
           }
         },
       });
-    }, [selectedDateTime]);
+    }, [selectedDateTime, hour12]);
 
     // Format date for display
     const formattedDate = selectedDateTime.toLocaleDateString(undefined, {
@@ -158,8 +152,8 @@ export const RescheduleScreen = forwardRef<RescheduleScreenHandle, RescheduleScr
       year: "numeric",
     });
 
-    // Format time for display (12-hour)
-    const formattedTime = formatTime12Hour(selectedDateTime);
+    // Format time for display
+    const formattedTime = formatTime(selectedDateTime, { hour12 });
 
     useImperativeHandle(
       ref,

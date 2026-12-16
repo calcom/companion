@@ -94,6 +94,12 @@ export function formatWallClock(parts: WallParts, hour12 = true): string {
   return `${hour}:${minute} ${parts.hour < 12 ? "AM" : "PM"}`;
 }
 
+/** "9:00 AM", or "09:00" on the 24-hour clock, for a stored time of day such as "09:00". */
+export function formatTimeOfDay(time: string, hour12 = true): string {
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  return formatWallClock({ year: 0, month: 1, day: 1, hour, minute }, hour12);
+}
+
 /** "Thu, 22 Oct" for a moment, in a zone or on the device; the year only when it isn't this one. */
 export function formatDate(date: Date | string, options: DateTimeFormatOptions = {}): string {
   const { timeZone, now = new Date() } = options;

@@ -39,16 +39,6 @@ interface AvailabilityTabProps {
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-// Convert 24-hour time to 12-hour format with AM/PM
-const formatTime12Hour = (time24: string): string => {
-  const [hours, minutes] = time24.split(":");
-  const hour = parseInt(hours, 10);
-  const min = minutes || "00";
-  const period = hour >= 12 ? "PM" : "AM";
-  const hour12 = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
-  return `${hour12}:${min} ${period}`;
-};
-
 // Section header
 function SectionHeader({ title }: { title: string }) {
   return (
@@ -220,7 +210,7 @@ export function AvailabilityTab(props: AvailabilityTabProps) {
                             className={`text-[15px] text-black dark:text-white ${slotIndex > 0 ? "mt-1" : ""}`}
                           >
                             {slot.startTime && slot.endTime
-                              ? `${formatTime12Hour(slot.startTime)} - ${formatTime12Hour(slot.endTime)}`
+                              ? `${props.formatTime(slot.startTime)} - ${props.formatTime(slot.endTime)}`
                               : ""}
                           </Text>
                         ))}
