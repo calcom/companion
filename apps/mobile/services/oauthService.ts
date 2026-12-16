@@ -748,8 +748,10 @@ function getBrowserSpecificOAuthConfig(region: CalRegion): {
   }
 }
 
-export function createCalComOAuthService(overrides: Partial<OAuthConfig> = {}): CalComOAuthService {
-  const region = getRegion();
+export function createCalComOAuthService(
+  overrides: Partial<OAuthConfig> = {},
+  region = getRegion()
+): CalComOAuthService {
   // Get browser- and region-specific OAuth config
   const browserConfig = getBrowserSpecificOAuthConfig(region);
 

@@ -129,6 +129,7 @@
     "plugins": [
       "./plugins/with-optional-android-features",
       "expo-router",
+      "expo-background-task",
       [
         "expo-notifications",
         {

@@ -11,6 +11,7 @@ export interface WidgetBookingData {
   startTime: string;
   endTime: string;
   startTimeISO: string;
+  endTimeISO: string;
   attendeeName: string | null;
   hostName: string | null;
   location: string | null;
@@ -74,6 +75,7 @@ export function transformBookingsToWidgetData(bookings: BookingInput[]): WidgetD
       startTime: formatTime(startTimeStr),
       endTime: formatTime(endTimeStr),
       startTimeISO: startTimeStr,
+      endTimeISO: endTimeStr,
       attendeeName: booking.attendees?.[0]?.name || null,
       hostName: hostName,
       location: booking.location || null,

@@ -9,17 +9,18 @@ import {
 
 const iosStorage = new ExtensionStorage(APP_GROUP_IDENTIFIER);
 
-async function updateIOSWidget(widgetData: WidgetData): Promise<void> {
-  // biome-ignore lint/suspicious/noExplicitAny: ExtensionStorage.set() expects any for the value parameter
-  iosStorage.set(WIDGET_BOOKINGS_KEY, widgetData as any);
+function updateIOSWidget(widgetData: WidgetData): void {
+  iosStorage.set(WIDGET_BOOKINGS_KEY, JSON.stringify(widgetData));
+  ExtensionStorage.reloadWidget("UpcomingBookingsWidget");
+}
 
-  ExtensionStorage.reloadWidget();
+export function writeIOSWidgetBookings(bookings: BookingInput[]): void {
+  updateIOSWidget(transformBookingsToWidgetData(bookings));
 }
 
 export async function updateWidgetBookings(bookings: BookingInput[]): Promise<void> {
   try {
-    const widgetData = transformBookingsToWidgetData(bookings);
-    await updateIOSWidget(widgetData);
+    writeIOSWidgetBookings(bookings);
   } catch (error) {
     console.warn("Failed to update widget bookings:", error);
   }
@@ -31,7 +32,7 @@ export async function clearWidgetBookings(): Promise<void> {
       bookings: [],
       lastUpdated: new Date().toISOString(),
     };
-    await updateIOSWidget(emptyData);
+    updateIOSWidget(emptyData);
   } catch (error) {
     console.warn("Failed to clear widget bookings:", error);
   }

@@ -3,13 +3,14 @@ import SwiftUI
 
 // MARK: - Data Models
 
-struct BookingData: Codable, Identifiable {
+struct BookingData: Decodable, Identifiable {
     let id: String
     let title: String
     let date: String
     let startTime: String
     let endTime: String
     let startTimeISO: String? // For countdown calculation
+    var endTimeISO: String? = nil
     let attendeeName: String?
     let hostName: String?
     let location: String?
@@ -17,20 +18,24 @@ struct BookingData: Codable, Identifiable {
     
     // Calculate minutes until meeting starts
     var minutesUntilStart: Int? {
-        guard let isoString = startTimeISO else { return nil }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        
-        // Try with fractional seconds first, then without
-        var startDate = formatter.date(from: isoString)
-        if startDate == nil {
-            formatter.formatOptions = [.withInternetDateTime]
-            startDate = formatter.date(from: isoString)
-        }
-        
-        guard let start = startDate else { return nil }
+        guard let start = Self.parseDate(startTimeISO) else { return nil }
         let minutes = Int(start.timeIntervalSinceNow / 60)
         return max(0, minutes)
+    }
+
+    var endDate: Date? {
+        Self.parseDate(endTimeISO)
+    }
+
+    private static func parseDate(_ isoString: String?) -> Date? {
+        guard let isoString else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: isoString) {
+            return date
+        }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: isoString)
     }
     
     // Check if meeting is happening now
@@ -46,7 +51,7 @@ struct BookingData: Codable, Identifiable {
     }
 }
 
-struct WidgetData: Codable {
+struct WidgetData: Decodable {
     let bookings: [BookingData]
     let lastUpdated: String?
 }
@@ -61,17 +66,27 @@ struct Provider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (BookingEntry) -> Void) {
-        let entry = BookingEntry(date: Date(), bookings: loadBookings())
-        completion(entry)
+        let now = Date()
+        let bookings = loadBookings().filter { ($0.endDate ?? .distantFuture) > now }
+        completion(BookingEntry(date: now, bookings: bookings))
     }
     
     func getTimeline(in context: Context, completion: @escaping (Timeline<BookingEntry>) -> Void) {
-        let bookings = loadBookings()
-        let entry = BookingEntry(date: Date(), bookings: bookings)
+        let now = Date()
+        let entries = makeEntries(from: loadBookings(), startingAt: now)
         // Refresh every 5 minutes for more accurate countdowns
-        let nextUpdate = Calendar.current.date(byAdding: .minute, value: 5, to: Date())!
-        let timeline = Timeline(entries: [entry], policy: .after(nextUpdate))
+        let nextUpdate = now.addingTimeInterval(5 * 60)
+        let timeline = Timeline(entries: entries, policy: .after(nextUpdate))
         completion(timeline)
+    }
+
+    private func makeEntries(from bookings: [BookingData], startingAt now: Date) -> [BookingEntry] {
+        let datedBookings = bookings.map { (booking: $0, end: $0.endDate) }
+        let endDates = Set(datedBookings.compactMap { $0.end }.filter { $0 > now })
+        return ([now] + endDates.sorted()).map { date in
+            let activeBookings = datedBookings.filter { ($0.end ?? .distantFuture) > date }.map { $0.booking }
+            return BookingEntry(date: date, bookings: activeBookings)
+        }
     }
     
     private func loadBookings() -> [BookingData] {

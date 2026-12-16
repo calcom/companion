@@ -8,10 +8,17 @@ import {
   useRef,
   useState,
 } from "react";
+import { AppState, Platform } from "react-native";
 import { queryKeys } from "@/config/cache.config";
 import { USER_PREFERENCES_KEY } from "@/hooks/useUserPreferences";
 import { freshAccessToken } from "@/services/cal-video/fresh-access-token";
 import { CalComAPIService } from "@/services/calcom";
+import {
+  readIOSOAuthSession,
+  refreshIOSOAuthSession,
+  removeIOSOAuthSession,
+  writeIOSOAuthSession,
+} from "@/services/ios-oauth-session";
 import { clearNextCallLiveActivity } from "@/services/nextCallLiveActivity";
 import {
   type CalComOAuthService,
@@ -117,7 +124,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
   // Setup refresh token function for OAuth
   const setupRefreshTokenFunction = useCallback((service: CalComOAuthService) => {
     CalComAPIService.setRefreshTokenFunction(async (refreshToken: string) => {
-      const newTokens = await service.refreshAccessToken(refreshToken);
+      const newTokens =
+        Platform.OS === "ios"
+          ? await refreshIOSOAuthSession(service, refreshToken)
+          : await service.refreshAccessToken(refreshToken);
       return {
         accessToken: newTokens.accessToken,
         refreshToken: newTokens.refreshToken,
@@ -214,8 +224,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
     // Write both markers as one atomic section so a concurrent rollback/clear
     // can't observe a half-written pair. No network inside the lock.
     await CalComAPIService.runAuthTransition(async () => {
-      await storage.set(OAUTH_TOKENS_KEY, JSON.stringify(tokens));
+      if (Platform.OS === "ios") {
+        await writeIOSOAuthSession({ tokens, region: getRegion() });
+      } else {
+        await storage.set(OAUTH_TOKENS_KEY, JSON.stringify(tokens));
+      }
       await storage.set(AUTH_TYPE_KEY, "oauth");
+      if (Platform.OS === "ios") await storage.remove(OAUTH_TOKENS_KEY);
     });
 
     if (service) {
@@ -242,6 +257,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
       // mutations (e.g. a concurrent web-session login writing "web_session"),
       // so it runs as one auth-transition section. No network inside the lock.
       const didRollback = await CalComAPIService.runAuthTransition(async () => {
+        if (Platform.OS === "ios") {
+          const stored = await readIOSOAuthSession();
+          if (stored?.tokens.accessToken !== accessToken) return false;
+          await removeIOSOAuthSession();
+          if ((await storage.get(AUTH_TYPE_KEY)) === "oauth") await storage.remove(AUTH_TYPE_KEY);
+          return true;
+        }
         const raw = await storage.get(OAUTH_TOKENS_KEY);
         // No stored oauth tokens means there's nothing of ours to undo — a newer
         // login already replaced/cleared them (e.g. a web-session login that
@@ -279,6 +301,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     // Clearing every marker is one atomic section so a concurrent login's
     // marker writes either all precede or all follow it. No network inside.
     await CalComAPIService.runAuthTransition(async () => {
+      if (Platform.OS === "ios") await removeIOSOAuthSession();
       await storage.removeAll([
         ACCESS_TOKEN_KEY,
         REFRESH_TOKEN_KEY,
@@ -432,21 +455,27 @@ export function AuthProvider({ children }: AuthProviderProps) {
         const generationAtStart = CalComAPIService.getAuthGeneration();
         try {
           console.log("Access token expired, refreshing...");
-          const refreshedTokens = await service.refreshAccessToken(storedTokens.refreshToken);
+          const refreshedTokens =
+            Platform.OS === "ios"
+              ? await refreshIOSOAuthSession(service, storedTokens.refreshToken, generationAtStart)
+              : await service.refreshAccessToken(storedTokens.refreshToken);
           // A refresh keeps the original grant's scopes, which its response may leave out
           // (RFC 6749 §5.1); recording none would make a fully-scoped session look pre-Events.
           tokens = { ...refreshedTokens, scope: refreshedTokens.scope ?? storedTokens.scope };
           if (CalComAPIService.getAuthGeneration() !== generationAtStart) {
             return;
           }
-          await saveOAuthTokens(tokens, service);
+          if (Platform.OS !== "ios") await saveOAuthTokens(tokens, service);
           tokensWereRefreshed = true;
         } catch (refreshError) {
           console.error("Failed to refresh token:", refreshError);
           // Only clear if this boot session is still current — a logout or new
           // login may have advanced the generation while the refresh failed,
           // and clearing would wipe that newer session's auth.
-          if (CalComAPIService.getAuthGeneration() === generationAtStart) {
+          if (
+            CalComAPIService.getAuthGeneration() === generationAtStart &&
+            (Platform.OS !== "ios" || AppState.currentState !== "background")
+          ) {
             await clearAuth();
             try {
               await clearNextCallLiveActivity();
@@ -510,6 +539,26 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const checkAuthState = useCallback(
     async (service: CalComOAuthService | null) => {
       try {
+        if (Platform.OS === "ios") {
+          const generation = CalComAPIService.getAuthGeneration();
+          const session = await CalComAPIService.runAuthTransition(async () => {
+            if (generation !== CalComAPIService.getAuthGeneration()) return null;
+            const current = await readIOSOAuthSession();
+            if (current) return current;
+            if ((await storage.get(AUTH_TYPE_KEY)) !== "oauth") return null;
+            const legacy = await storage.get(OAUTH_TOKENS_KEY);
+            if (!legacy || generation !== CalComAPIService.getAuthGeneration()) return null;
+            const migrated = { tokens: JSON.parse(legacy) as OAuthTokens, region: getRegion() };
+            await writeIOSOAuthSession(migrated);
+            await storage.remove(OAUTH_TOKENS_KEY);
+            return migrated;
+          });
+          if (session && generation === CalComAPIService.getAuthGeneration()) {
+            await handleOAuthAuth(createCalComOAuthService({}, session.region), session.tokens);
+          }
+          setLoading(false);
+          return;
+        }
         const authType = (await storage.get(AUTH_TYPE_KEY)) as AuthType | null;
         const storedOAuthTokens = await storage.get(OAUTH_TOKENS_KEY);
         const storedTokens = storedOAuthTokens ? JSON.parse(storedOAuthTokens) : null;
@@ -586,7 +635,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         if (CalComAPIService.getAuthGeneration() !== generationAtStart) {
           return;
         }
-        await saveOAuthTokens(tokens, activeService);
+        if (Platform.OS !== "ios") await saveOAuthTokens(tokens, activeService);
         if (CalComAPIService.getAuthGeneration() !== generationAtStart) {
           // The write may have landed before this check; undo it (only if it's
           // still ours) so the dead session isn't resurrected, and skip the
@@ -628,7 +677,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setupRefreshTokenFunction(activeService);
     }
 
-    (async () => {
+    const restoreAuth = async () => {
       const initialRegion = getRegion();
       const region = await preloadRegion();
       if (cancelled) return;
@@ -646,7 +695,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
       if (cancelled) return;
       await checkAuthState(activeService);
-    })();
+    };
+    let foregroundSubscription: ReturnType<typeof AppState.addEventListener> | undefined;
+    if (Platform.OS === "ios" && AppState.currentState === "background") {
+      foregroundSubscription = AppState.addEventListener("change", (state) => {
+        if (state !== "active") return;
+        foregroundSubscription?.remove();
+        void restoreAuth();
+      });
+    } else {
+      void restoreAuth();
+    }
 
     const unsubscribeRegion = subscribeRegion(() => {
       try {
@@ -663,6 +722,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     return () => {
       cancelled = true;
+      foregroundSubscription?.remove();
       unsubscribeRegion();
       // Provider is unmounting — this is the only place callbacks should be
       // torn down. Logout/401 recovery must NOT clear them (see clearAuth).
@@ -886,9 +946,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const getFreshAccessToken = useCallback(
     () =>
       freshAccessToken<OAuthTokens>({
-        readStoredTokens: () => storage.get(OAUTH_TOKENS_KEY),
+        readStoredTokens: async () => {
+          if (Platform.OS !== "ios") return storage.get(OAUTH_TOKENS_KEY);
+          const session = await readIOSOAuthSession();
+          return session ? JSON.stringify(session.tokens) : null;
+        },
         currentAuth: CalComAPIService.getAuthConfig,
-        isExpired: (tokens) => oauthService?.isTokenExpired(tokens) ?? false,
+        isExpired: (tokens) =>
+          (Platform.OS === "ios" &&
+            tokens.accessToken !== CalComAPIService.getAuthConfig().accessToken) ||
+          (oauthService?.isTokenExpired(tokens) ?? false),
         refresh: CalComAPIService.refreshAuthTokensSingleFlight,
       }),
     [oauthService]
