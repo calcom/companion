@@ -2,11 +2,11 @@ name: OTA update
 
 # Manual run: ship a JavaScript-only fix to installed mobile apps over the air,
 # without a store release. Pick the code to ship with "Use workflow from": the
-# release tag of the store version to fix (for example mobile-v1.4.0) or a
+# release tag of the store version to fix (mobile-v<version>) or a
 # branch made from it with the fix cherry-picked. An update only reaches builds
 # whose native code has the same fingerprint, so the run first checks that a
 # production build with that fingerprint exists and stops otherwise: the change
-# then needs a store release. Steps and rules: apps/mobile/docs/ota-updates.md.
+# then needs a store release. Step by step: apps/mobile/docs/ota-rollout.md.
 # Needs the EXPO_TOKEN secret.
 on:
   workflow_dispatch:

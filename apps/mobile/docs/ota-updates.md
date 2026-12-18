@@ -13,14 +13,15 @@ and [releasing-android.md](./releasing-android.md).
 | **EAS Update** | Expo's service that hosts updates. The app checks it at launch and when it comes back to the foreground. |
 | **Channel** | Baked into each store build at build time. Store builds use `production`. |
 | **Fingerprint** | A hash of everything native in the app: native libraries, permissions, config plugins, the Apple extension targets, the app version. It's the app's runtime version. |
-| **OTA update workflow** | `.github/workflows/ota-update.yml`. Checks, publishes and rolls back updates. |
+| **OTA update workflow** | `.github/workflows/ota-update.yml`, with three actions: `publish`, `set-rollout` and `revert-rollout`. See [ota-rollout.md](./ota-rollout.md). |
 
 An update only reaches a build with the **same fingerprint**. If a change
 touches native code, its fingerprint is new, no installed build matches, and the
 workflow refuses to publish: that change needs a store release.
 
-Only builds that include `expo-updates` can receive updates, so the first one
-is version 1.4.0. Users on 1.3.0 and older need a store update first.
+Only store builds that include `expo-updates` can receive updates. The first
+is the first store release made after it was added. Users on older versions
+need a store update first.
 
 ## Can this fix ship over the air?
 
@@ -42,56 +43,13 @@ feature that changes what the app does still goes through review.
 
 ## Ship a fix
 
-Each store release has a tag, `mobile-v<version>` (for example
-`mobile-v1.4.0`), on the commit it was built from. A fix for the users of that
-version starts from that tag, not from `main`: `main` has usually moved on, with
-a new version number, and so a different fingerprint.
+Follow [ota-rollout.md](./ota-rollout.md), which lists the workflow's links and
+buttons step by step. In short:
 
-1. **Merge the fix into `main`** through a normal PR, as always.
-2. **Make a branch from the release tag and add the fix:**
-
-   ```sh
-   git fetch origin --tags
-   git switch -c ota/1.4.0-cal-video-join mobile-v1.4.0
-   git cherry-pick <commit of the fix on main>
-   git push -u origin ota/1.4.0-cal-video-join
-   ```
-
-3. **Run the workflow.** GitHub → **Actions** → **OTA update** → **Run
-   workflow**:
-   - **Use workflow from:** your `ota/...` branch
-   - **action:** `publish`
-   - **platform:** `all`, or one platform
-   - **message:** what it fixes, for example "Fix joining Cal Video from a booking"
-   - **rollout_percentage:** `10`
-
-   Or from a terminal:
-
-   ```sh
-   gh workflow run ota-update.yml --ref ota/1.4.0-cal-video-join \
-     -f action=publish -f platform=all -f rollout_percentage=10 \
-     -f message="Fix joining Cal Video from a booking"
-   ```
-
-   The run installs, typechecks and tests the branch, checks the fingerprint
-   against the production builds, then publishes. If it stops at **Check that
-   store builds can run this update**, the fix changes native code: ship it as a
-   store release instead.
-4. **Check it.** The run's summary links the update on expo.dev. Open the app
-   on a phone or TestFlight build of that version: within a minute a banner
-   says **Update ready** with a **Restart** button. Without tapping it, the
-   update applies the next time the app is fully closed and opened. Watch the
-   update's crash rate on expo.dev.
-5. **Roll it out to everyone:** run the workflow again with **action**
-   `set-rollout`, the **group_id** from the summary and **rollout_percentage**
-   `100`.
-
-## Take an update back
-
-- **During a rollout** (below 100%): run the workflow with **action**
-  `revert-rollout` and the **group_id**. Everyone gets the previous update again.
-- **After 100%:** revert the fix on your `ota/...` branch and publish again,
-  steps 3–5. Phones always run the newest update for their fingerprint.
+1. Branch from the release tag.
+2. Publish to 10% with the **OTA update** workflow.
+3. Watch it.
+4. Raise it to 100% (`set-rollout`), or take it back (`revert-rollout`).
 
 ## What users see
 
@@ -111,7 +69,7 @@ Development builds don't check for updates.
 1. **Tag the commit** you built from, once the build is live:
 
    ```sh
-   git tag mobile-v1.4.0 <commit> && git push origin mobile-v1.4.0
+   git tag mobile-v<version> <commit> && git push origin mobile-v<version>
    ```
 
 2. Any change that needs a store release later, bump `expo.version` in
@@ -150,10 +108,11 @@ tag. Compare with `fingerprint:compare` above.
 **The phone doesn't get the update.** Fully close and reopen the app, twice if
 needed: the first launch downloads it, the next runs it. Then check on expo.dev
 that the update's runtime version matches the build's (**Builds** → the build →
-**Runtime version**), and that the build is a 1.4.0 or newer store build.
+**Runtime version**), and that the build is a store build that includes
+`expo-updates`.
 
 **Testing an update without touching production.** Use the `ota-test` channel:
-no store build listens to it. How the 1.4.0 setup was tested on the iOS
+no store build listens to it. This is how the setup was tested on the iOS
 simulator and Android emulator:
 
 1. In a separate checkout, `bun install --frozen-lockfile`, then
