@@ -129,8 +129,10 @@ again in GitHub Actions. They only match if both see the same inputs:
   files. It adds `targets/`, so a Swift change to the widget or screen-share
   extension asks for a new build.
 - Publish only through the workflow: it starts from a fresh `bun install
-  --frozen-lockfile`. A laptop with a stale `node_modules` can compute a
-  different fingerprint without any error.
+  --frozen-lockfile`. A laptop's `node_modules` can compute a different
+  fingerprint without any error: when it's stale, or after a local Android
+  build, which rewrites the `AndroidManifest.xml` of some dependencies (for
+  example `@react-native-masked-view/masked-view`).
 
 To see which inputs differ between your code and a build:
 
@@ -150,7 +152,36 @@ needed: the first launch downloads it, the next runs it. Then check on expo.dev
 that the update's runtime version matches the build's (**Builds** → the build →
 **Runtime version**), and that the build is a 1.4.0 or newer store build.
 
-**Testing an update without touching production.** Build the app locally with
-the channel set to `ota-test`, then publish with
-`npx eas-cli@latest update --channel ota-test --environment production`. No
-store build listens to `ota-test`.
+**Testing an update without touching production.** Use the `ota-test` channel:
+no store build listens to it. How the 1.4.0 setup was tested on the iOS
+simulator and Android emulator:
+
+1. In a separate checkout, `bun install --frozen-lockfile`, then
+   `npx expo prebuild --platform ios` (or `android`).
+2. Point the build at `ota-test`: in `ios/Calcom/Supporting/Expo.plist` add
+   `EXUpdatesRequestHeaders` → `expo-channel-name` = `ota-test`; on Android add
+   the `expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY`
+   meta-data with `{"expo-channel-name":"ota-test"}` to `AndroidManifest.xml`.
+   Edit the generated native files, not `app.json`, so the fingerprint stays
+   the one production builds get.
+3. Build a Release app with the fingerprint computed up front, as EAS Build
+   does:
+
+   ```sh
+   export EXPO_UPDATES_FINGERPRINT_OVERRIDE=$(npx expo-updates fingerprint:generate --platform ios | jq -r .hash)
+   ```
+
+   Without it, Xcode computes the fingerprint itself during the build, and on
+   this project it can't load the app config there: the build silently gets a
+   different fingerprint and no update ever matches it. EAS builds always pass
+   the override, so store builds aren't affected. On Android, set it the same
+   way (`--platform android`) before `./gradlew assembleRelease`.
+4. Install and open the app, make a visible JavaScript change, then publish
+   from a fresh `bun install` (a local Android build changes the fingerprint,
+   see above):
+   `npx eas-cli@latest update --channel ota-test --environment production --platform ios --message "…"`.
+5. Close and reopen the app: the **Update ready** banner appears; **Restart**
+   loads the change.
+
+A channel that was just created can answer "There is no channel named …" for a
+minute or two. Reopen the app after that.
