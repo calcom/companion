@@ -1,1 +1,0 @@
-export { registerOooCommand } from "./command";

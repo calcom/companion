@@ -3,8 +3,7 @@
   "version": "1.7.6",
   "private": true,
   "workspaces": [
-    "apps/*",
-    "packages/*"
+    "apps/*"
   ],
   "scripts": {
     "mobile": "cd apps/mobile && bunx expo start",

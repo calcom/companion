@@ -1,1 +1,0 @@
-export { registerManagedOrgsCommand } from "./command";

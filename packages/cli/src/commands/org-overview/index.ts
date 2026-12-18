@@ -1,1 +1,0 @@
-export { registerOrgOverviewCommand } from "./command";

@@ -1,1 +1,0 @@
-export { registerConferencingCommand } from "./command";

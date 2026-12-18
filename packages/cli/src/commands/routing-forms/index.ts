@@ -1,1 +1,0 @@
-export { registerRoutingFormsCommand } from "./command";

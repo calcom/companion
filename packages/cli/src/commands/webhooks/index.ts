@@ -1,1 +1,0 @@
-export { registerWebhooksCommand } from "./command";

@@ -1,1 +1,0 @@
-export { registerTeamRolesCommand } from "./command";

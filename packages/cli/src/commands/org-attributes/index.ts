@@ -1,1 +1,0 @@
-export { registerOrgAttributesCommand } from "./command";

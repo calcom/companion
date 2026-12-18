@@ -1,1 +1,0 @@
-export { registerOrgBookingsCommand } from "./command";

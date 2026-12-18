@@ -1,1 +1,0 @@
-export { registerMeCommand } from "./command";

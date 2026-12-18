@@ -1,1 +1,0 @@
-export { registerEventTypesCommand } from "./command";

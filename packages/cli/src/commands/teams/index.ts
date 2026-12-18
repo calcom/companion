@@ -1,1 +1,0 @@
-export { registerTeamsCommand } from "./command";

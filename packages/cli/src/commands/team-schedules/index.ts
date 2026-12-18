@@ -1,1 +1,0 @@
-export { registerTeamSchedulesCommand } from "./command";

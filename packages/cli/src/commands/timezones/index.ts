@@ -1,1 +1,0 @@
-export { registerTimezonesCommand } from "./command";

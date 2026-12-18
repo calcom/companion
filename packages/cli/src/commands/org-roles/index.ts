@@ -1,1 +1,0 @@
-export { registerOrgRolesCommand } from "./command";

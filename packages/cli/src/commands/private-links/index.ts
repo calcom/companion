@@ -1,1 +1,0 @@
-export { registerPrivateLinksCommand } from "./command";
