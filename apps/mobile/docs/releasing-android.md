@@ -4,6 +4,9 @@ This guide takes you from "I have never shipped an Android app" to "the new
 version is live on Google Play". It covers the Cal.com Companion Android app in
 `apps/mobile`. For iOS, see [releasing-ios.md](./releasing-ios.md).
 
+A JavaScript-only fix for a version that's already live doesn't need a store
+release: ship it as an over-the-air update ([ota-updates.md](./ota-updates.md)).
+
 You'll do about an hour of hands-on work, then wait a few hours to 2 days for
 Google's review.
 
@@ -417,6 +420,14 @@ together with the release, so update them before Part 6.
    **Releases** → **Manage rollout** → **Update rollout** once vitals look
    fine. To stop a bad rollout, use **Manage rollout** → **Halt rollout**.
    Phones that already updated keep the new version.
+6. **Tag the release** so JavaScript-only fixes for this version can ship as
+   over-the-air updates ([ota-updates.md](./ota-updates.md)):
+
+   ```sh
+   git tag mobile-v<version> <commit you built from> && git push origin mobile-v<version>
+   ```
+
+   If iOS ships the same version from the same commit, one tag covers both.
 
 ---
 

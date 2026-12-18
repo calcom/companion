@@ -181,6 +181,7 @@ bun run ext:zip:prod
 
 - **iOS** — Step-by-step guide to building, testing, and shipping a new version to the App Store: [Releasing the iOS app](apps/mobile/docs/releasing-ios.md)
 - **Android** — Step-by-step guide to building, testing, and shipping a new version to Google Play: [Releasing the Android app](apps/mobile/docs/releasing-android.md)
+- **Over-the-air (OTA) updates** — Ship a JavaScript-only fix to installed apps without a store release: [Rolling out an OTA update](apps/mobile/docs/ota-rollout.md) (step by step) and [OTA updates](apps/mobile/docs/ota-updates.md) (when a fix qualifies, how it works)
 
 ## Contributing
 

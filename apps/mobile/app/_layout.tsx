@@ -3,7 +3,7 @@ import "../global.css";
 
 import { PortalHost } from "@rn-primitives/portal";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
-import { Stack } from "expo-router";
+import { Stack, useSegments } from "expo-router";
 import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router/react-navigation";
 import { useMemo, useState } from "react";
 import { Platform, StatusBar, useColorScheme, View } from "react-native";
@@ -11,6 +11,7 @@ import { CalComLogo } from "@/components/CalComLogo";
 import LoginScreenComponent from "@/components/LoginScreen";
 import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
 import { PushNotificationProvider } from "@/components/PushNotificationProvider";
+import { UpdateReadyBanner } from "@/components/UpdateReadyBanner";
 import { GlobalActionSheet } from "@/components/ui/GlobalActionSheet";
 import { GlobalConfirmDialog } from "@/components/ui/GlobalConfirmDialog";
 import { GlobalToast } from "@/components/ui/GlobalToast";
@@ -23,6 +24,7 @@ import { ToastProvider } from "@/contexts/ToastContext";
 import { useIncomingLink } from "@/hooks/useIncomingLink";
 import { useWebFallbackForAppLinks } from "@/hooks/useWebFallbackForAppLinks";
 import { parseCalVideoLink } from "@/utils/cal-video-links";
+import { canOfferRestart } from "@/utils/ota-updates";
 
 function RootLayoutContent() {
   const { isAuthenticated, loading, getFreshAccessToken } = useAuth();
@@ -41,6 +43,7 @@ function RootLayoutContent() {
   );
   const guestLink =
     !isAuthenticated && incoming && incoming.seq !== dismissedSeq ? parsedLink : null;
+  const segments = useSegments();
 
   // Show Cal.com logo while checking auth state to prevent login flash
   if (loading) {
@@ -596,6 +599,15 @@ function RootLayoutContent() {
           backgroundColor={colors.background}
         />
         {content}
+        {Platform.OS !== "web" && (
+          <UpdateReadyBanner
+            canRestart={canOfferRestart({
+              segments,
+              isAuthenticated,
+              isGuestCall: guestLink !== null,
+            })}
+          />
+        )}
         <NetworkStatusBanner />
         <PortalHost />
       </View>

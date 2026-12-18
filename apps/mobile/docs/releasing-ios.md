@@ -5,6 +5,9 @@ live on the App Store". It covers the Cal.com Companion iOS app in
 `apps/mobile`. For Android, see
 [releasing-android.md](./releasing-android.md).
 
+A JavaScript-only fix for a version that's already live doesn't need a store
+release: ship it as an over-the-air update ([ota-updates.md](./ota-updates.md)).
+
 You'll do about an hour of hands-on work, then wait 1–2 days for Apple's review.
 
 ## How the pieces fit together
@@ -384,6 +387,14 @@ Submission*).
 4. It can take up to 24 hours to reach every country's App Store. To check, open
    Cal.com in the App Store on an iPhone and look under **Version History**.
    Existing users get it as a normal update.
+5. **Tag the release** so JavaScript-only fixes for this version can ship as
+   over-the-air updates ([ota-updates.md](./ota-updates.md)):
+
+   ```sh
+   git tag mobile-v<version> <commit you built from> && git push origin mobile-v<version>
+   ```
+
+   If Android ships the same version from the same commit, one tag covers both.
 
 ---
 
