@@ -6,7 +6,9 @@ const path = require("node:path");
 
 // Android's Firebase file is an EAS secret file. It exists on the build server but not where
 // updates are published, so its contents would make the two hashes differ for every build.
-// Changing it still needs a new store build, as it always has.
+// Changing it still needs a new store build, as it always has. Its path (`googleServicesFile` in
+// app.config.js, a different absolute path on EAS) isn't hashed either: @expo/fingerprint drops
+// that field from the config it hashes (postUpdateExpoConfig in sourcer/Expo.js).
 const googleServicesFile = path.resolve(
   __dirname,
   process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json"
