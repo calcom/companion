@@ -36,7 +36,7 @@ export function UpdateReadyBanner({ canRestart }: { canRestart: boolean }) {
     >
       <View
         accessibilityRole="alert"
-        className="flex-row items-center rounded-2xl bg-gray-900 py-2 pl-4 pr-2 dark:bg-gray-100"
+        className="flex-row items-center rounded-2xl border border-[#404040] bg-[#262626] py-2 pl-4 pr-2"
         style={{
           shadowColor: "#000000",
           shadowOpacity: 0.15,
@@ -46,21 +46,17 @@ export function UpdateReadyBanner({ canRestart }: { canRestart: boolean }) {
         }}
       >
         <View className="flex-1 pr-2">
-          <Text className="text-[15px] font-semibold text-white dark:text-gray-900">
-            Update ready
-          </Text>
-          <Text className="text-[13px] text-gray-300 dark:text-gray-600">
-            Restart to get the latest fixes.
-          </Text>
+          <Text className="text-[15px] font-semibold text-white">Update ready</Text>
+          <Text className="text-[13px] text-[#A3A3A3]">Restart to get the latest fixes.</Text>
         </View>
         <Pressable
           onPress={restart}
           disabled={restarting}
           accessibilityRole="button"
           accessibilityLabel="Restart to update"
-          className="h-11 justify-center rounded-full bg-white px-4 active:opacity-80 dark:bg-gray-900"
+          className="h-11 justify-center rounded-full bg-white px-4 active:opacity-80"
         >
-          <Text className="text-[15px] font-semibold text-gray-900 dark:text-white">
+          <Text className="text-[15px] font-semibold text-black">
             {restarting ? "Restarting…" : "Restart"}
           </Text>
         </Pressable>
@@ -71,7 +67,7 @@ export function UpdateReadyBanner({ canRestart }: { canRestart: boolean }) {
           hitSlop={8}
           className="ml-1 h-11 w-11 items-center justify-center"
         >
-          <Ionicons name="close" size={20} color="#9CA3AF" />
+          <Ionicons name="close" size={20} color="#A3A3A3" />
         </Pressable>
       </View>
     </View>
