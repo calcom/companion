@@ -6,10 +6,12 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "channel": "development"
     },
     "preview": {
       "distribution": "internal",
+      "channel": "preview",
       "ios": {
         "image": "macos-tahoe-26.5-xcode-26.6"
       }
@@ -17,6 +19,7 @@
     "autosana-simulator": {
       "extends": "preview",
       "environment": "production",
+      "channel": "autosana",
       "ios": {
         "simulator": true
       },
@@ -26,6 +29,7 @@
     },
     "production": {
       "autoIncrement": true,
+      "channel": "production",
       "ios": {
         "image": "macos-tahoe-26.5-xcode-26.6"
       }

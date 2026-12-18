@@ -5,6 +5,12 @@
     "scheme": ["calcom", "expo-wxt-app"],
     "version": "1.3.0",
     "orientation": "portrait",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/f5e97f6f-1e95-44ac-bfa4-f737ef90f198"
+    },
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,

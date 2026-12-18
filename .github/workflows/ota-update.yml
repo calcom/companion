@@ -1,0 +1,182 @@
+name: OTA update
+
+# Manual run: ship a JavaScript-only fix to installed mobile apps over the air,
+# without a store release. Pick the code to ship with "Use workflow from": the
+# release tag of the store version to fix (for example mobile-v1.4.0) or a
+# branch made from it with the fix cherry-picked. An update only reaches builds
+# whose native code has the same fingerprint, so the run first checks that a
+# production build with that fingerprint exists and stops otherwise: the change
+# then needs a store release. Steps and rules: apps/mobile/docs/ota-updates.md.
+# Needs the EXPO_TOKEN secret.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: >-
+          publish: ship the selected ref. set-rollout: change the share of users
+          who get a published update. revert-rollout: take a rollout back, so
+          everyone gets the previous update again
+        type: choice
+        options: [publish, set-rollout, revert-rollout]
+        default: publish
+      platform:
+        description: Platforms to publish for
+        type: choice
+        options: [all, ios, android]
+        default: all
+      message:
+        description: "publish: what the update fixes, shown on expo.dev"
+        type: string
+      rollout_percentage:
+        description: "publish / set-rollout: share of users who get the update (1-100). Start small, raise it once the update looks healthy"
+        type: number
+        default: 10
+      group_id:
+        description: "set-rollout / revert-rollout: the update group ID printed by the publish run"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ota-update
+  cancel-in-progress: false
+
+env:
+  CHANNEL: production
+
+jobs:
+  publish:
+    name: Publish to ${{ inputs.platform }}
+    if: ${{ inputs.action == 'publish' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the inputs
+        shell: bash
+        env:
+          MESSAGE: ${{ inputs.message }}
+          ROLLOUT: ${{ inputs.rollout_percentage }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${MESSAGE// /}" ]]; then
+            echo "::error::Add a message that says what the update fixes."
+            exit 1
+          fi
+          if ! [[ "$ROLLOUT" =~ ^[0-9]+$ ]] || (( ROLLOUT < 1 || ROLLOUT > 100 )); then
+            echo "::error::rollout_percentage must be a whole number from 1 to 100, got \"$ROLLOUT\"."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@f4d14e03ff726c06358e5557344e1da148b56cf7 # v1.2.2
+        with:
+          bun-version: 1.3.0
+          cache: true
+          cache-dependency-path: bun.lock
+
+      # A fresh install, so the fingerprint matches the one EAS Build computed.
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test
+        working-directory: apps/mobile
+        run: bun run test --ci
+
+      - name: Set up EAS
+        uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Check that store builds can run this update
+        working-directory: apps/mobile
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          set -euo pipefail
+          if [[ "$PLATFORM" == "all" ]]; then platforms=(ios android); else platforms=("$PLATFORM"); fi
+          failed=0
+          for platform in "${platforms[@]}"; do
+            fingerprint=$(npx expo-updates fingerprint:generate --platform "$platform" | jq -r .hash)
+            build=$(eas build:list --platform "$platform" --channel "$CHANNEL" \
+              --runtime-version "$fingerprint" --status finished --limit 1 \
+              --json --non-interactive | jq -r '.[0] // empty | "\(.appVersion) (\(.appBuildVersion)), built \(.createdAt)"')
+            if [[ -n "$build" ]]; then
+              echo "$platform: fingerprint $fingerprint matches production build $build"
+            else
+              echo "::error::No $platform production build has fingerprint $fingerprint: this code changes native code, so it needs a store release, not an over-the-air update. To see what changed, run: npx eas-cli fingerprint:compare (docs/ota-updates.md)."
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      - name: Publish
+        working-directory: apps/mobile
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          MESSAGE: ${{ inputs.message }}
+          ROLLOUT: ${{ inputs.rollout_percentage }}
+        run: |
+          set -euo pipefail
+          rollout=()
+          if (( ROLLOUT < 100 )); then rollout=(--rollout-percentage "$ROLLOUT"); fi
+          eas update --channel "$CHANNEL" --environment production --platform "$PLATFORM" \
+            --message "$MESSAGE" "${rollout[@]}" --json --non-interactive > "$RUNNER_TEMP/update.json"
+          group=$(jq -r '.[0].group' "$RUNNER_TEMP/update.json")
+          link="https://expo.dev/accounts/calcoms-organization/projects/calcom-companion/updates/$group"
+          {
+            echo "### Published to $ROLLOUT% of $PLATFORM users on $CHANNEL"
+            echo
+            echo "- Update group: \`$group\` ([on expo.dev]($link))"
+            echo "- Runtime: $(jq -r '[.[] | "\(.platform) \(.runtimeVersion)"] | join(", ")' "$RUNNER_TEMP/update.json")"
+            echo "- Commit: \`${GITHUB_SHA}\` from \`${GITHUB_REF_NAME}\`"
+            echo
+            echo "Phones get it the next time the app opens or comes back to the foreground."
+            if (( ROLLOUT < 100 )); then
+              echo "Once it looks healthy on expo.dev, run this workflow again with **set-rollout**, group ID \`$group\` and 100, or **revert-rollout** to take it back."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  rollout:
+    name: ${{ inputs.action }}
+    if: ${{ inputs.action != 'publish' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up EAS
+        uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Update the rollout
+        working-directory: apps/mobile
+        shell: bash
+        env:
+          ACTION: ${{ inputs.action }}
+          GROUP_ID: ${{ inputs.group_id }}
+          ROLLOUT: ${{ inputs.rollout_percentage }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GROUP_ID" ]]; then
+            echo "::error::Add the update group ID that the publish run printed."
+            exit 1
+          fi
+          if [[ "$ACTION" == "set-rollout" ]]; then
+            eas update:edit "$GROUP_ID" --rollout-percentage "$ROLLOUT" --non-interactive
+            echo "Rollout of \`$GROUP_ID\` set to $ROLLOUT%." >> "$GITHUB_STEP_SUMMARY"
+          else
+            eas update:revert-update-rollout --group "$GROUP_ID" \
+              --message "Revert rollout $GROUP_ID" --non-interactive
+            echo "Rollout of \`$GROUP_ID\` reverted: everyone gets the previous update again." >> "$GITHUB_STEP_SUMMARY"
+          fi

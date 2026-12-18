@@ -1,0 +1,5 @@
+[install]
+# Hoisted node_modules on every machine (local, GitHub Actions, EAS Build). Native module paths go
+# into the app's fingerprint, so a different layout on the publishing machine would target a runtime
+# no build has. See apps/mobile/docs/ota-updates.md.
+linker = "hoisted"
