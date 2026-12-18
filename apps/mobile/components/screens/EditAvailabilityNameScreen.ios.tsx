@@ -1,5 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   FlatList,
@@ -63,8 +71,11 @@ export const EditAvailabilityNameScreen = forwardRef<
   const { mutate: updateSchedule, isPending: isSaving } = useUpdateSchedule();
 
   // Initialize from schedule
+  // Seed the form once: later cache writes (optimistic save, rollback) must not reset edits.
+  const hasSeededRef = useRef(false);
   useEffect(() => {
-    if (schedule) {
+    if (schedule && !hasSeededRef.current) {
+      hasSeededRef.current = true;
       setName(schedule.name ?? "");
       setTimezone(schedule.timeZone ?? "UTC");
     }

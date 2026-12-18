@@ -8,7 +8,7 @@ import { HeaderButtonWrapper } from "@/components/HeaderButtonWrapper";
 import type { EditAvailabilityDayScreenHandle } from "@/components/screens/EditAvailabilityDayScreen";
 import EditAvailabilityDayScreenComponent from "@/components/screens/EditAvailabilityDayScreen";
 import { getColors } from "@/constants/colors";
-import { CalComAPIService, type Schedule } from "@/services/calcom";
+import { useScheduleForEdit } from "@/hooks/useSchedules";
 import { showErrorAlert } from "@/utils/alerts";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -17,8 +17,8 @@ export default function EditAvailabilityDay() {
   const { id, day } = useLocalSearchParams<{ id: string; day: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [schedule, setSchedule] = useState<Schedule | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Read from the query cache when the schedule screen loaded it recently.
+  const { data: schedule, isLoading, isError } = useScheduleForEdit(id ? Number(id) : undefined);
   const [isSaving, setIsSaving] = useState(false);
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -30,21 +30,14 @@ export default function EditAvailabilityDay() {
   const dayName = DAYS[dayIndex] || "Day";
 
   useEffect(() => {
-    if (id) {
-      setIsLoading(true);
-      CalComAPIService.getScheduleById(Number(id))
-        .then(setSchedule)
-        .catch(() => {
-          showErrorAlert("Error", "Failed to load schedule details");
-          router.back();
-        })
-        .finally(() => setIsLoading(false));
-    } else {
-      setIsLoading(false);
+    if (!id) {
       showErrorAlert("Error", "Schedule ID is missing");
       router.back();
+    } else if (isError) {
+      showErrorAlert("Error", "Failed to load schedule details");
+      router.back();
     }
-  }, [id, router]);
+  }, [id, isError, router]);
 
   const handleSave = useCallback(() => {
     if (isSaving) return;
@@ -134,7 +127,7 @@ export default function EditAvailabilityDay() {
       />
       <EditAvailabilityDayScreenComponent
         ref={screenRef}
-        schedule={schedule}
+        schedule={schedule ?? null}
         dayIndex={dayIndex}
         onSuccess={handleSuccess}
         onSavingChange={setIsSaving}

@@ -8,15 +8,15 @@ import { HeaderButtonWrapper } from "@/components/HeaderButtonWrapper";
 import type { EditAvailabilityNameScreenHandle } from "@/components/screens/EditAvailabilityNameScreen";
 import EditAvailabilityNameScreenComponent from "@/components/screens/EditAvailabilityNameScreen";
 import { getColors } from "@/constants/colors";
-import { CalComAPIService, type Schedule } from "@/services/calcom";
+import { useScheduleById } from "@/hooks/useSchedules";
 import { showErrorAlert } from "@/utils/alerts";
 
 export default function EditAvailabilityName() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [schedule, setSchedule] = useState<Schedule | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Read from the query cache: the schedule screen has already loaded it.
+  const { data: schedule, isLoading, isError } = useScheduleById(id ? Number(id) : undefined);
   const [isSaving, setIsSaving] = useState(false);
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -25,21 +25,14 @@ export default function EditAvailabilityName() {
   const screenRef = useRef<EditAvailabilityNameScreenHandle>(null);
 
   useEffect(() => {
-    if (id) {
-      setIsLoading(true);
-      CalComAPIService.getScheduleById(Number(id))
-        .then(setSchedule)
-        .catch(() => {
-          showErrorAlert("Error", "Failed to load schedule details");
-          router.back();
-        })
-        .finally(() => setIsLoading(false));
-    } else {
-      setIsLoading(false);
+    if (!id) {
       showErrorAlert("Error", "Schedule ID is missing");
       router.back();
+    } else if (isError) {
+      showErrorAlert("Error", "Failed to load schedule details");
+      router.back();
     }
-  }, [id, router]);
+  }, [id, isError, router]);
 
   const handleClose = useCallback(() => {
     router.back();
@@ -131,7 +124,7 @@ export default function EditAvailabilityName() {
       />
       <EditAvailabilityNameScreenComponent
         ref={screenRef}
-        schedule={schedule}
+        schedule={schedule ?? null}
         onSuccess={handleSuccess}
         onSavingChange={setIsSaving}
       />
