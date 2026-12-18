@@ -9,7 +9,7 @@
  * - Cache invalidation on mutations
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CACHE_CONFIG, queryKeys } from "@/config/cache.config";
 import { RatingTrigger, requestRating } from "@/hooks/useAppStoreRating";
 import { type Booking, CalComAPIService } from "@/services/calcom";
@@ -92,6 +92,7 @@ export function useBookingsBetween(range: {
  * ```
  */
 export function useBookingByUid(uid: string | undefined) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: queryKeys.bookings.detail(uid || ""),
     queryFn: () => {
@@ -100,7 +101,43 @@ export function useBookingByUid(uid: string | undefined) {
     },
     enabled: !!uid, // Only fetch when uid is provided
     staleTime: CACHE_CONFIG.bookings.staleTime,
+    // Show the booking from a loaded list while the detail request runs
+    placeholderData: () => (uid ? findInBookingLists(queryClient, uid) : undefined),
   });
+}
+
+/**
+ * The booking from a fresh cached bookings list or calendar range, if one holds it. Lists
+ * older than the bookings stale time are skipped: a cold start from a push can restore a list
+ * from storage that still shows the booking before the change the push is about.
+ */
+function findInBookingLists(queryClient: QueryClient, uid: string): Booking | undefined {
+  const queries = [
+    ...queryClient.getQueryCache().findAll({ queryKey: queryKeys.bookings.lists() }),
+    ...queryClient.getQueryCache().findAll({ queryKey: [...queryKeys.bookings.all, "between"] }),
+  ];
+  let newest: { booking: Booking; updatedAt: number } | undefined;
+  for (const query of queries) {
+    if (query.isStaleByTime(CACHE_CONFIG.bookings.staleTime)) continue;
+    const bookings = query.state.data;
+    const match = Array.isArray(bookings)
+      ? (bookings as Booking[]).find((b) => b.uid === uid)
+      : undefined;
+    if (match && (!newest || query.state.dataUpdatedAt > newest.updatedAt)) {
+      newest = { booking: match, updatedAt: query.state.dataUpdatedAt };
+    }
+  }
+  return newest && !isSeatedBooking(newest.booking) ? newest.booking : undefined;
+}
+
+/**
+ * Lists always return every seat's attendees (each with a seatUid); the detail can hide other
+ * seats' attendees from the viewer, so a seated booking waits for the detail.
+ */
+function isSeatedBooking(booking: Booking): boolean {
+  return !!booking.attendees?.some(
+    (attendee) => (attendee as { seatUid?: string | null }).seatUid != null
+  );
 }
 
 /**

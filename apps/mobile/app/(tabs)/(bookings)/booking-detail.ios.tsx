@@ -55,7 +55,14 @@ export default function BookingDetailIOS() {
   const openedFromNotification = source === "notification";
 
   // Use React Query hook for booking data - single source of truth
-  const { data: booking, isLoading, error, refetch, isRefetching } = useBookingByUid(uid);
+  const {
+    data: booking,
+    isLoading,
+    error,
+    refetch,
+    isRefetching,
+    isPlaceholderData,
+  } = useBookingByUid(uid);
   const eventTypeId = booking?.eventTypeId ?? booking?.eventType?.id;
   const { data: eventType } = useEventTypeById(eventTypeId);
   const enrichedBooking = useMemo(() => {
@@ -105,7 +112,12 @@ export default function BookingDetailIOS() {
   }, [meetingUrl, router]);
 
   const handleBackToBookings = useCallback(() => {
-    const bookingForCacheUpdate = getBookingForCacheUpdate(queryClient, uid, enrichedBooking);
+    // A list's copy shown while the detail loads is not written back as the detail
+    const bookingForCacheUpdate = getBookingForCacheUpdate(
+      queryClient,
+      uid,
+      isPlaceholderData ? undefined : enrichedBooking
+    );
     if (bookingForCacheUpdate) {
       updateBookingCaches(queryClient, bookingForCacheUpdate);
     }
@@ -113,7 +125,7 @@ export default function BookingDetailIOS() {
       pathname: "/(tabs)/(bookings)",
       params: { sync: Date.now().toString() },
     });
-  }, [enrichedBooking, queryClient, router, uid]);
+  }, [enrichedBooking, isPlaceholderData, queryClient, router, uid]);
 
   // Handle copy meeting link
   const handleCopyMeetingLink = useCallback(async () => {
@@ -348,7 +360,8 @@ export default function BookingDetailIOS() {
         isLoading={isLoading}
         error={error ?? null}
         refetch={refetch}
-        isRefetching={isRefetching}
+        // Not the pull-to-refresh spinner while the first load runs behind a list's copy
+        isRefetching={isRefetching && !isPlaceholderData}
         onActionsReady={handleActionsReady}
       />
     </>

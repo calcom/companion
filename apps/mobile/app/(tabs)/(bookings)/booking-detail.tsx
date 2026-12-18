@@ -74,7 +74,14 @@ export default function BookingDetail() {
   const { userInfo } = useAuth();
 
   // Use React Query hook for booking data - single source of truth
-  const { data: booking, isLoading, error, refetch, isRefetching } = useBookingByUid(uid);
+  const {
+    data: booking,
+    isLoading,
+    error,
+    refetch,
+    isRefetching,
+    isPlaceholderData,
+  } = useBookingByUid(uid);
   const eventTypeId = booking?.eventTypeId ?? booking?.eventType?.id;
   const { data: eventType } = useEventTypeById(eventTypeId);
   const enrichedBooking = useMemo(() => {
@@ -539,7 +546,8 @@ export default function BookingDetail() {
         isLoading={isLoading}
         error={error ?? null}
         refetch={refetch}
-        isRefetching={isRefetching}
+        // Not the pull-to-refresh spinner while the first load runs behind a list's copy
+        isRefetching={isRefetching && !isPlaceholderData}
         onActionsReady={handleActionsReady}
       />
 
